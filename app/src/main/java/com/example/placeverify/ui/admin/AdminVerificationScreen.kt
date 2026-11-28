@@ -12,20 +12,27 @@ import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.VerificationRequest
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import com.example.placeverify.ui.theme.DeepNavy
 import com.example.placeverify.ui.theme.SuccessGreen
+import com.google.firebase.functions.FirebaseFunctions
 
 @Composable
 fun AdminVerificationScreen(
-    requests: List<VerificationRequest>
+    requests: List<VerificationRequest>,
+    onReviewed: () -> Unit = {}
 ) {
     val repository = remember { PlaceVerifyRepository() }
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var evidence by remember { mutableStateOf(mapOf<String, String>()) }
     var notes by remember { mutableStateOf(mapOf<String, String>()) }
     var reviewed by remember { mutableStateOf(setOf<String>()) }
     var pending by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val requestList = requests.filterNot { it.id in reviewed }
+    var showHistory by remember { mutableStateOf(false) }
+    if (showHistory) { AdminVerificationHistoryScreen { showHistory=false }; return }
+    val requestList = requests.filterNot { it.id in reviewed }.filter { query.isBlank() || it.companyName.contains(query,true) || it.title.contains(query,true) }
     fun review(id: String, approved: Boolean) {
         scope.launch {
             pending = id
@@ -33,7 +40,8 @@ fun AdminVerificationScreen(
             try {
                 repository.reviewDrive(id, approved, notes[id].orEmpty())
                 reviewed = reviewed + id
-            } catch (e: Exception) { error = e.localizedMessage ?: "Unable to review this announcement." }
+                onReviewed()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
             finally { pending = null }
         }
     }
@@ -55,7 +63,9 @@ fun AdminVerificationScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        TextButton(onClick={showHistory=true}) { Text("Company verification history") }
 
+        OutlinedTextField(query,{query=it},label={Text("Search company or role")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -102,7 +112,7 @@ fun AdminVerificationScreen(
                                     color = SuccessGreen.copy(alpha = 0.15f)
                                 ) {
                                     Text(
-                                        text = "${req.credibilityScoreCheck}% AI Score",
+                                        text = "Awaiting administrative review",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
@@ -132,6 +142,16 @@ fun AdminVerificationScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            TextButton(enabled=pending==null,onClick={scope.launch {
+                                pending=req.id; error=null
+                                try {
+                                    val data=com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("getPlacementCompanyEvidence").call(mapOf("driveId" to req.id)).await().getData() as Map<*, *>
+                                    val submission=data["submission"] as? Map<*, *>; val latest=data["latest"] as? Map<*, *>; val history=(data["history"] as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+                                    evidence=evidence + (req.id to ("Submission: ${submission?.get("legalName") ?: "Unavailable"}; status ${submission?.get("registrationStatus") ?: "Unavailable"}; retrieved ${submission?.get("retrievedAt") ?: "Unavailable"}. Latest: ${latest?.get("registrationStatus") ?: "Unavailable"}; dataset date ${latest?.get("resourceUpdatedAt") ?: "Unavailable"}; ${data["state"]}. Source: data.gov.in MCA.\n" + history.joinToString("\n") { "${it["retrievedAt"]}: ${it["registrationStatus"]}" }))
+                                } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { error=com.example.placeverify.ui.safeError(e).message } finally { pending=null }
+                            }}) { Text("Review company evidence and history") }
+                            evidence[req.id]?.let { Text(it) }
+                            Text("Administrative review does not verify the recruiter or offer.",style=MaterialTheme.typography.bodySmall)
                             OutlinedTextField(
                                 value = notes[req.id].orEmpty(),
                                 onValueChange = { notes = notes + (req.id to it) },
@@ -146,6 +166,57 @@ fun AdminVerificationScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+private data class ReviewHistoryRow(val driveId:String,val company:String,val role:String,val status:String,val evidence:String,val reason:String,val reviewedAt:String)
+
+@Composable
+private fun AdminVerificationHistoryScreen(onBack:()->Unit) {
+    val scope=rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<ReviewHistoryRow>>(emptyList()) }
+    var cursor by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var associated by remember { mutableStateOf("") }
+    fun load(next:String="") { if(loading)return;scope.launch {
+        loading=true;error=null
+        try {
+            val response=FirebaseFunctions.getInstance("us-central1").getHttpsCallable("listCollegeVerificationHistory").call(mapOf("cursor" to next)).await().getData() as Map<*,*>
+            val page=(response["reviews"] as? List<*>)?.mapNotNull { it as? Map<*,*> }?.map { d ->
+                fun get(key:String)=d[key]?.toString().orEmpty()
+                ReviewHistoryRow(get("driveId"),get("companyName"),get("role"),get("status"),get("evidence"),get("rejectionReason"),get("reviewedAt"))
+            }.orEmpty()
+            rows=if(next.isBlank())page else rows+page
+            cursor=response["nextCursor"]?.toString().orEmpty()
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){error=com.example.placeverify.ui.safeError(e).message}
+        finally{loading=false}
+    } }
+    LaunchedEffect(Unit){load()}
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        TextButton(onClick=onBack){Text("Back to review queue")}
+        Text("Company verification history",style=MaterialTheme.typography.titleLarge)
+        error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
+        if(loading) CircularProgressIndicator()
+        TextButton(enabled=!loading,onClick={load()}){Text("Refresh")}
+        if(!loading && error==null && rows.isEmpty())Text("No reviewed drives in this college.")
+        associated.takeIf{it.isNotBlank()}?.let{Text(it)}
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(rows,key={it.driveId}) { row -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                Text("${row.company} — ${row.role}",style=MaterialTheme.typography.titleMedium)
+                Text("${row.status} · ${row.reviewedAt.ifBlank { "Not reviewed" }}")
+                if(row.evidence.isNotBlank())Text("Evidence: ${row.evidence}")
+                if(row.reason.isNotBlank())Text("Rejection reason: ${row.reason}")
+                TextButton(onClick={scope.launch {
+                    try {val response=FirebaseFunctions.getInstance("us-central1").getHttpsCallable("listAssociatedCompanyDrives").call(mapOf("driveId" to row.driveId)).await().getData() as Map<*,*>
+                        val drives=(response["drives"] as? List<*>)?.mapNotNull{it as? Map<*,*>}.orEmpty()
+                        associated=if(drives.isEmpty())"No associated drives." else drives.joinToString("\n") { "${it["role"]}: ${it["status"]}" }
+                    }catch(e:Exception){associated=com.example.placeverify.ui.safeError(e).message}
+                }}){Text("Associated drives")}
+            } } }
+            if(cursor.isNotBlank()) item {TextButton(enabled=!loading,onClick={load(cursor)}){Text("Load more")}}
         }
     }
 }

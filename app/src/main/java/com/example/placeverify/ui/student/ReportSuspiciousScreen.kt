@@ -102,7 +102,7 @@ fun ReportSuspiciousScreen(
                             ))
                             submitted = true
                             onSubmitSuccess()
-                        } catch (e: Exception) { error = e.localizedMessage ?: "Could not submit your report." }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
                         finally { submitting = false }
                     }
                 },

@@ -14,6 +14,8 @@ data class UserProfile(
     val institution: String = ""
 )
 
+data class DriveCriteria(val branches: List<String> = emptyList(), val minimumCgpa: Double? = null, val graduationYear: Int? = null, val maxBacklogs: Int? = null)
+
 data class PlacementOpportunity(
     val id: String = "",
     val title: String = "",
@@ -25,7 +27,19 @@ data class PlacementOpportunity(
     val credibilityScore: Int = 0,
     val isVerified: Boolean = false,
     val verificationEvidence: String = "",
+    val approvalStatus: String = "",
+    val legalVerificationStatus: String = "",
+    val recruitmentRiskStatus: String = "",
+    val annualCompensationInr: Double? = null,
     val eligibilityCriteria: String = "",
+    val criteria: DriveCriteria? = null,
+    val registryIdentifier: String = "",
+    val registryRecordId: String = "",
+    val registryRetrievedAt: String = "",
+    val companyWebsite: String = "",
+    val applicationLink: String = "",
+    val hiringRounds: String = "",
+    val skills: String = "",
     val description: String = "",
     val appliedStatus: String? = null,
     val isSaved: Boolean = false,
@@ -70,3 +84,11 @@ data class NotificationItem(
     val isRead: Boolean = false,
     val type: String = ""
 )
+
+// Legacy isVerified records administrative approval, not legal verification or risk.
+fun PlacementOpportunity.isLegallyVerified() = legalVerificationStatus == "VERIFIED"
+fun PlacementOpportunity.isRiskFlagged() = recruitmentRiskStatus == "FLAGGED"
+fun PlacementOpportunity.hasHighCompensation() = (annualCompensationInr ?: 0.0) >= 2_000_000.0
+
+fun PlacementOpportunity.matchesSearch(query: String): Boolean =
+    title.contains(query, ignoreCase = true) || companyName.contains(query, ignoreCase = true) || location.contains(query, ignoreCase = true)

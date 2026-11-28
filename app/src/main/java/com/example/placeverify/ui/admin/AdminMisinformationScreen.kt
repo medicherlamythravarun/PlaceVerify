@@ -29,12 +29,14 @@ fun AdminMisinformationScreen(
             color = DeepNavy
         )
         Text(
-            text = "Platform-wide scam detection and fraudulent link takedowns",
+            text = "Reports submitted by members of your college",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        if (reports.isEmpty()) Text("No reports found.")
 
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp)

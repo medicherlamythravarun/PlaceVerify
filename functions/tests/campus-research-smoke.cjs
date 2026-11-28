@@ -1,0 +1,35 @@
+﻿const assert=require('node:assert/strict');
+const {initializeApp}=require('firebase-admin/app');
+const {getAuth}=require('firebase-admin/auth');
+const {getFirestore}=require('firebase-admin/firestore');
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8081'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9098') throw Error('Isolated emulators required');
+initializeApp({projectId:'demo-placeverify'});
+const auth=getAuth(),db=getFirestore();
+(async()=>{
+  const email='campus-smoke@example.test',password='LocalTesting123!';
+  const u=await auth.createUser({email,password});
+  await auth.setCustomUserClaims(u.uid,{role:'STUDENT',collegeId:'a'});
+  await db.doc('placementDrives/live-smoke').set({collegeId:'a',status:'APPROVED',verified:true,companyName:'Microsoft',role:'Software Engineer',package:'',details:'Entry-level software engineering',skills:'programming'});
+  const login=await fetch('http://127.0.0.1:9098/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+  assert.equal(login.status,200);
+  const token=(await login.json()).idToken;
+  const r=await fetch('http://127.0.0.1:5002/demo-placeverify/us-central1/generateInterviewResearch',{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${token}`,'X-Firebase-AppCheck':'eyJhbGciOiJub25lIn0.eyJzdWIiOiJlbXVsYXRvci10ZXN0In0.'},body:JSON.stringify({data:{placementDriveId:'live-smoke'}}),signal:AbortSignal.timeout(200000)});
+  const body=await r.json();
+  if(!r.ok) {console.log(`LIVE_CALLABLE: HTTP ${r.status}; no report`);process.exitCode=1;return;}
+  const {reportId,report}=body.result||{};
+  assert.equal(report?.schemaVersion,2);
+  assert.equal(report?.status,'READY');
+  assert.equal(report?.overview?.company,'Microsoft');
+  assert.equal(report?.overview?.role,'Software Engineer');
+  assert.equal(report?.overview?.hiringType,'On-Campus');
+  for(const section of ['quantitative','logical','verbal','mcq','coding','technical','hr','roadmap']) assert.ok(report.sections?.[section]?.length>0,section);
+  assert.equal(report.sections.roadmap.length,7);
+  assert.ok(report.sections.coding.every(x=>x.text&&x.answer&&x.sampleInput&&x.sampleOutput&&x.approach&&x.timeComplexity&&x.spaceComplexity));
+  assert.ok(report.sections.technical.every(x=>x.text&&x.answer&&x.followUp));
+  const stored=(await db.doc(`users/${u.uid}/interviewReports/${reportId}`).get()).data();
+  assert.equal(stored?.status,'READY');
+  assert.equal(stored?.schemaVersion,2);
+  assert.equal(stored?.practice?.length,report.practice.length);
+  assert.deepEqual(stored?.sections,report.sections);
+  console.log(`LIVE_CALLABLE: HTTP ${r.status}; schema 2; validated sections 8; roadmap 7; stored READY; returned READY; campus sources ${report.sourced.length}`);
+})().catch(()=>{console.log('LIVE_CALLABLE: failed or timed out');process.exitCode=1});

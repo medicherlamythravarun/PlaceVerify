@@ -36,6 +36,8 @@ fun OfficerReportsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        if (reports.isEmpty()) Text("No reports found.")
+
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

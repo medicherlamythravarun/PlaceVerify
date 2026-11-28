@@ -52,7 +52,7 @@ fun RoleSelectionScreen(
 
             RoleCard(
                 title = "Student",
-                description = "View verified placement announcements, track applications & report fake links.",
+                description = "View reviewed placement announcements, track applications and report concerns.",
                 icon = Icons.Default.School,
                 onClick = { onRoleSelected(UserRole.STUDENT) }
             )

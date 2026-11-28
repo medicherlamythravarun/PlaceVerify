@@ -1,6 +1,10 @@
 package com.example.placeverify.navigation
 
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -21,14 +25,43 @@ import com.example.placeverify.ui.student.ReportSuspiciousScreen
 import com.example.placeverify.ui.student.StudentMainScreen
 
 @Composable
-fun PlaceVerifyNavGraph() {
+fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteConsumed: () -> Unit = {}) {
     val navController = rememberNavController()
     val repository = remember { PlaceVerifyRepository() }
+    LaunchedEffect(notificationRoute) {
+        if (notificationRoute == "notifications") {
+            navController.navigate("notifications") { launchSingleTop = true }
+            onNotificationRouteConsumed()
+        }
+    }
+    val redirectToRole: (String) -> Unit = { role ->
+        val destination = when (role) { "PLACEMENT_OFFICER" -> "officer_main"; "SUPER_ADMIN" -> "admin_main"; else -> "student_main" }
+        navController.navigate(destination) { popUpTo(0) { inclusive = true } }
+    }
 
     NavHost(
         navController = navController,
         startDestination = "splash"
     ) {
+        composable("notifications") {
+            var state by remember { mutableStateOf<com.example.placeverify.ui.LoadState<List<com.example.placeverify.data.NotificationItem>>>(com.example.placeverify.ui.LoadState.Loading) }
+            var attempt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(attempt) {
+                state = com.example.placeverify.ui.LoadState.Loading
+                try {
+                    repository.sessionClaims().second ?: throw IllegalStateException("College membership is required.")
+                    val items = repository.getNotifications()
+                    state = if (items.isEmpty()) com.example.placeverify.ui.LoadState.Empty else com.example.placeverify.ui.LoadState.Success(items)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { state = com.example.placeverify.ui.safeError(e) }
+            }
+            Column {
+                TextButton(onClick = { navController.popBackStack() }) { Text("Back") }
+                com.example.placeverify.ui.LoadContent(state, { attempt++ }) { items ->
+                    com.example.placeverify.ui.student.StudentNotificationsScreen(items)
+                }
+            }
+        }
         composable("splash") {
             SplashScreen(
                 onNavigateToDashboard = { role ->
@@ -101,7 +134,7 @@ fun PlaceVerifyNavGraph() {
         }
 
         composable("student_main") {
-            StudentMainScreen(
+            SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { StudentMainScreen(
                 onNavigateToDetail = { oppId ->
                     navController.navigate("opportunity_detail/$oppId")
                 },
@@ -109,22 +142,25 @@ fun PlaceVerifyNavGraph() {
                     navController.navigate("user_profile")
                 }
             )
+            }
         }
 
         composable("officer_main") {
-            OfficerMainScreen(
+            SessionGate(repository, "PLACEMENT_OFFICER", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { OfficerMainScreen(
                 onNavigateToProfile = {
                     navController.navigate("user_profile")
                 }
             )
+            }
         }
 
         composable("admin_main") {
-            AdminMainScreen(
+            SessionGate(repository, "SUPER_ADMIN", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { AdminMainScreen(
                 onNavigateToProfile = {
                     navController.navigate("user_profile")
                 }
             )
+            }
         }
 
         composable("user_profile") {
@@ -146,16 +182,34 @@ fun PlaceVerifyNavGraph() {
             arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })
         ) { backStackEntry ->
             val opportunityId = backStackEntry.arguments?.getString("opportunityId") ?: ""
-            var opps by remember { mutableStateOf<List<PlacementOpportunity>>(emptyList()) }
-            LaunchedEffect(opportunityId) {
-                opps = repository.getOpportunities()
+            var state by remember(opportunityId) { mutableStateOf<com.example.placeverify.ui.LoadState<List<PlacementOpportunity>>>(com.example.placeverify.ui.LoadState.Loading) }
+            var attempt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(opportunityId, attempt) {
+                state = com.example.placeverify.ui.LoadState.Loading
+                try { state = com.example.placeverify.ui.LoadState.Success(repository.getOpportunities()) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { state = com.example.placeverify.ui.safeError(e) }
             }
-            OpportunityDetailScreen(
-                opportunityId = opportunityId,
-                opportunities = opps,
-                onBack = { navController.popBackStack() },
-                onApply = { oppId -> }
-            )
+            com.example.placeverify.ui.LoadContent(state, { attempt++ }) { opps ->
+                OpportunityDetailScreen(opportunityId, opps, { navController.popBackStack() }, { id -> navController.navigate("interview_research/$id") }, { }, { id -> navController.navigate("resume_studio/$id") })
+            }
+        }
+
+        composable("interview_research/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
+            val id=entry.arguments?.getString("opportunityId").orEmpty()
+            var items by remember(id) { mutableStateOf<List<PlacementOpportunity>?>(null) }
+            var loadError by remember(id) { mutableStateOf<String?>(null) }
+            LaunchedEffect(id) { try { items=repository.getOpportunities() } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { loadError=com.example.placeverify.ui.safeError(e).message } }
+            Column { TextButton(onClick={navController.popBackStack()}) { Text("Back") }; if(loadError!=null) Text(loadError!!) else if(items==null) CircularProgressIndicator() else {
+                val opportunity=items?.find { it.id==id }; if(opportunity==null) Text("Drive unavailable.") else com.example.placeverify.ui.student.AiInterviewResearchScreen(repository,opportunity)
+            } }
+        }
+
+        composable("resume_studio/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
+            val id=entry.arguments?.getString("opportunityId").orEmpty()
+            SessionGate(repository,"STUDENT",{repository.signOut();navController.navigate("login"){popUpTo(0){inclusive=true}}},redirectToRole) {
+                com.example.placeverify.ui.student.ResumeStudioScreen(repository,id,{navController.popBackStack()})
+            }
         }
 
         composable("report_suspicious") {
@@ -165,6 +219,38 @@ fun PlaceVerifyNavGraph() {
                     navController.popBackStack()
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun SessionGate(repository: PlaceVerifyRepository, role: String, onSignOut: () -> Unit, onRoleChanged: (String) -> Unit, content: @Composable () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var authorized by remember { mutableStateOf(false) }
+    var missingCollege by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt, role) {
+        authorized = false
+        missingCollege = false
+        message = null
+        try {
+            val (actualRole, college) = repository.sessionClaims()
+            if (college != null && actualRole != role) { onRoleChanged(actualRole); return@LaunchedEffect }
+            missingCollege = college == null
+            message = when {
+                college == null -> "Your college membership is pending. Ask an administrator to assign it, then retry."
+                actualRole != role -> "Your account is not authorized for this portal. Sign out and sign in again."
+                else -> null
+            }
+            authorized = message == null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { message = com.example.placeverify.ui.safeError(e).message }
+    }
+    if (authorized) content() else if (missingCollege) com.example.placeverify.ui.auth.MembershipScreen(admin = false, onRefreshClaims = { attempt++ }, onSignOut = onSignOut) else Column(Modifier.padding(24.dp)) {
+        if (message == null) CircularProgressIndicator() else {
+            Text(message!!)
+            Button(onClick = { attempt++ }) { Text("Retry") }
+            TextButton(onClick = onSignOut) { Text("Sign out") }
         }
     }
 }

@@ -1,0 +1,98 @@
+package com.example.placeverify.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.placeverify.data.*
+import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.functions.FirebaseFunctionsException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+sealed interface LoadState<out T> {
+    data object Loading : LoadState<Nothing>
+    data object Empty : LoadState<Nothing>
+    data class Success<T>(val data: T) : LoadState<T>
+    data class Error(val message: String, val unauthorized: Boolean = false) : LoadState<Nothing>
+}
+
+fun safeError(error: Throwable): LoadState.Error = when (error) {
+    is FirebaseNetworkException -> LoadState.Error("Network unavailable. Check your connection and retry.")
+    is FirebaseAuthException -> LoadState.Error("Your session could not be authenticated. Sign in again.", true)
+    is FirebaseFirestoreException -> when (error.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED -> LoadState.Error("You do not have permission to access this data.", true)
+        FirebaseFirestoreException.Code.UNAUTHENTICATED -> LoadState.Error("Your session has expired. Sign in again.", true)
+        FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> LoadState.Error("The service is unavailable. Check your connection and retry.")
+        FirebaseFirestoreException.Code.INVALID_ARGUMENT, FirebaseFirestoreException.Code.DATA_LOSS -> LoadState.Error("The data could not be read. Contact support.")
+        else -> LoadState.Error("Unable to load data. Please retry.")
+    }
+    is FirebaseFunctionsException -> when (error.code) {
+        FirebaseFunctionsException.Code.PERMISSION_DENIED, FirebaseFunctionsException.Code.UNAUTHENTICATED -> LoadState.Error("You do not have permission to perform this action.", true)
+        FirebaseFunctionsException.Code.INVALID_ARGUMENT -> LoadState.Error("Check the information entered and try again.")
+        FirebaseFunctionsException.Code.FAILED_PRECONDITION -> LoadState.Error("This item may already have been reviewed. Refresh and try again.")
+        FirebaseFunctionsException.Code.UNAVAILABLE, FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> LoadState.Error("The service is unavailable. Check your connection and retry.")
+        else -> LoadState.Error("The action could not be completed. Please retry.")
+    }
+    is IllegalArgumentException -> LoadState.Error("The data could not be read. Contact support.")
+    is IllegalStateException -> LoadState.Error("Your session or college membership is unavailable. Sign in again or contact an administrator.", true)
+    else -> LoadState.Error("Unable to load data. Please retry.")
+}
+
+class PortalViewModel : ViewModel() {
+    private val repo = PlaceVerifyRepository()
+    private val _opportunities = MutableStateFlow<LoadState<List<PlacementOpportunity>>>(LoadState.Loading)
+    val opportunities: StateFlow<LoadState<List<PlacementOpportunity>>> = _opportunities
+    private val _applications = MutableStateFlow<LoadState<List<ApplicationItem>>>(LoadState.Loading)
+    val applications: StateFlow<LoadState<List<ApplicationItem>>> = _applications
+    private val _notifications = MutableStateFlow<LoadState<List<NotificationItem>>>(LoadState.Loading)
+    val notifications: StateFlow<LoadState<List<NotificationItem>>> = _notifications
+    private val _reports = MutableStateFlow<LoadState<List<MisinformationReport>>>(LoadState.Loading)
+    val reports: StateFlow<LoadState<List<MisinformationReport>>> = _reports
+    private val _requests = MutableStateFlow<LoadState<List<VerificationRequest>>>(LoadState.Loading)
+    val requests: StateFlow<LoadState<List<VerificationRequest>>> = _requests
+    private val _profile = MutableStateFlow<LoadState<UserProfile>>(LoadState.Loading)
+    val profile: StateFlow<LoadState<UserProfile>> = _profile
+    private val started = mutableSetOf<String>()
+    private fun <T> load(key: String, target: MutableStateFlow<LoadState<T>>, force: Boolean, action: suspend () -> T, empty: (T) -> Boolean = { false }) {
+        if (!force && key in started) return
+        if (force && target.value is LoadState.Loading && key in started) return
+        started.add(key)
+        target.value = LoadState.Loading
+        viewModelScope.launch {
+            try { val value = action(); target.value = if (empty(value)) LoadState.Empty else LoadState.Success(value) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { target.value = safeError(e) }
+        }
+    }
+    fun opportunities(student: Boolean, force: Boolean = false) = load("opportunities", _opportunities, force, {
+        val list = if (student) repo.getOpportunities() else repo.getOfficerDrives()
+        if (student) { val saved = repo.savedPlacementIds(); list.map { it.copy(isSaved = it.id in saved) } } else list
+    }, { it.isEmpty() })
+    fun applications(force: Boolean = false) = load("applications", _applications, force, { repo.getApplications() }, { it.isEmpty() })
+    fun notifications(force: Boolean = false) = load("notifications", _notifications, force, { repo.getNotifications() }, { it.isEmpty() })
+    fun reports(force: Boolean = false) = load("reports", _reports, force, { repo.getMisinformationReports() }, { it.isEmpty() })
+    fun requests(force: Boolean = false) = load("requests", _requests, force, { repo.getVerificationRequests() }, { it.isEmpty() })
+    fun profile(force: Boolean = false) = load("profile", _profile, force, { repo.getCurrentUserProfile() ?: throw IllegalStateException("Profile unavailable") })
+}
+
+@Composable
+fun <T> LoadContent(state: LoadState<List<T>>, onRetry: () -> Unit, content: @Composable (List<T>) -> Unit) {
+    when (state) {
+        LoadState.Loading -> Column(Modifier.padding(16.dp)) { CircularProgressIndicator() }
+        LoadState.Empty -> content(emptyList())
+        is LoadState.Success -> content(state.data)
+        is LoadState.Error -> Column(Modifier.padding(16.dp)) {
+            Text(state.message, color = MaterialTheme.colorScheme.error)
+            Button(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}

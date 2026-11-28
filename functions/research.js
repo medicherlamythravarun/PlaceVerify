@@ -34,7 +34,7 @@ function groundedItems(candidate, companyId, role) {
   // Citations are assigned only when the provider identifies a supporting text span.
   for (const line of text.split('\n')) {
     const start = offset; const end = start + Buffer.byteLength(line, 'utf8'); offset = end + 1;
-    const match = line.match(/^\s*(QUESTION|EXPERIENCE)\s*:\s*(.+)/i);
+    const match = line.match(/^\s*(QUESTION|EXPERIENCE|ROUND)\s*:\s*(.+)/i);
     if (!match) continue;
     const contentStart = start + Buffer.byteLength(line.slice(0, line.indexOf(match[2])), 'utf8');
     const sources = supports.filter(s => (s.segment?.startIndex ?? 0) <= contentStart && (s.segment?.endIndex ?? 0) >= end)

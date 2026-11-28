@@ -1,7 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    function signedIn() {
+      return request.auth != null && (!exists(/databases/$(database)/documents/accountControls/$(request.auth.uid))
+        || get(/databases/$(database)/documents/accountControls/$(request.auth.uid)).data.get('status', '') == 'ACTIVE');
+    }
     function hasCollege() { return signedIn() && request.auth.token.get('collegeId', null) is string && request.auth.token.collegeId.size() > 0; }
     function sameCollege(data) { return hasCollege() && data.get('collegeId', null) == request.auth.token.collegeId; }
     function staff() { return signedIn() && request.auth.token.get('role', '') in ['PLACEMENT_OFFICER', 'SUPER_ADMIN']; }
@@ -19,11 +22,16 @@ service cloud.firestore {
       allow list: if staff() && sameCollege(resource.data);
       allow create: if owner(uid)
         && request.auth.token.get('role', 'STUDENT') == 'STUDENT'
-        && request.resource.data.keys().hasOnly(['uid','name','email','role','institution','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','name','email','role','institution','createdAt','registrationNumber','branch','graduationYear','cgpa','activeBacklogs'])
         && request.resource.data.keys().hasAll(['uid','name','email','role','institution','createdAt'])
         && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.get('email', null)
         && request.resource.data.role == 'STUDENT' && text(request.resource.data.name, 200)
-        && text(request.resource.data.institution, 200) && request.resource.data.createdAt is int;
+        && text(request.resource.data.institution, 200) && request.resource.data.createdAt is int
+        && (!('registrationNumber' in request.resource.data) || text(request.resource.data.registrationNumber, 100))
+        && (!('branch' in request.resource.data) || text(request.resource.data.branch, 100))
+        && (!('graduationYear' in request.resource.data) || (request.resource.data.graduationYear is int && request.resource.data.graduationYear >= 1900 && request.resource.data.graduationYear <= 2100))
+        && (!('cgpa' in request.resource.data) || (request.resource.data.cgpa is number && request.resource.data.cgpa >= 0 && request.resource.data.cgpa <= 10))
+        && (!('activeBacklogs' in request.resource.data) || (request.resource.data.activeBacklogs is int && request.resource.data.activeBacklogs >= 0 && request.resource.data.activeBacklogs <= 100));
       allow update: if owner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','institution'])
         && text(request.resource.data.name, 200) && text(request.resource.data.institution, 200);
@@ -62,6 +70,12 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
         && request.resource.data.isRead is bool;
       allow create, delete: if false;
+    }
+    match /deviceTokens/{id} { allow read, write: if false; }
+    match /notificationDispatch/{id} { allow read, write: if false; }
+    match /accountDeletionRequests/{uid} {
+      allow get: if owner(uid);
+      allow list, write: if false;
     }
     match /applications/{id} {
       allow read: if sameCollege(resource.data) && (resource.data.get('userId', '') == request.auth.uid || staff());
@@ -113,6 +127,50 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['bookmarked','completed','updatedAt'])
         && request.resource.data.bookmarked is bool && request.resource.data.completed is bool
         && request.resource.data.updatedAt is timestamp;
+    }
+    match /users/{uid}/interviewReports/{report} {
+      allow read: if owner(uid) && sameCollege(resource.data);
+      allow write: if false;
+      match /bookmarks/{question} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.keys().hasOnly(['text','answer','origin','updatedAt'])
+          && text(request.resource.data.text,1500) && request.resource.data.answer is string && request.resource.data.answer.size() <= 3000
+          && request.resource.data.origin is string && request.resource.data.origin.size() <= 100 && request.resource.data.updatedAt is timestamp;
+      }
+    }
+    match /users/{uid}/resumeVersions/{version} {
+      allow read: if owner(uid) && sameCollege(resource.data);
+      allow write: if false; // Callable functions validate changes and approval.
+    }
+    match /accountControls/{uid} {
+      allow get: if owner(uid) || (admin() && sameCollege(resource.data));
+      allow list: if admin() && sameCollege(resource.data);
+      allow write: if false;
+    }
+    match /accountStatusAudit/{event} {
+      allow read: if admin() && sameCollege(resource.data);
+      allow write: if false;
+    }
+    match /colleges/{collegeId} {
+      allow read: if signedIn() && resource.data.get('active', false) == true;
+      allow write: if false;
+    }
+    match /membershipRequests/{uid} {
+      allow get: if owner(uid) || (admin() && sameCollege(resource.data));
+      allow list: if admin() && sameCollege(resource.data);
+      allow write: if false;
+    }
+    match /placementRegistrations/{registrationId} {
+      allow read: if sameCollege(resource.data) && (staff() || resource.data.get('userId', '') == request.auth.uid);
+      allow write: if false;
+    }
+    match /companyRegistry/{identifier} {
+      allow read, write: if false; // Only callable functions may access imported records.
+      match /history/{event} { allow read, write: if false; }
+    }
+    match /companyVerificationHistory/{event} {
+      allow read: if sameCollege(resource.data) && resource.data.get('userId', '') == request.auth.uid;
+      allow write: if false;
     }
     // All other paths, including provider state and rate limits, are denied to clients.
   }

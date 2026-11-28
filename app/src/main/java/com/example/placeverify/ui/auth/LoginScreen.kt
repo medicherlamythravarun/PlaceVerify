@@ -30,6 +30,7 @@ import com.example.placeverify.ui.theme.OffWhiteBg
 import com.example.placeverify.ui.theme.PureWhite
 import com.example.placeverify.ui.theme.RoyalBlue
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun LoginScreen(
@@ -83,7 +84,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Sign in to access verified placement updates",
+                text = "Sign in to access placement updates",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -157,6 +158,21 @@ fun LoginScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
 
+            TextButton(enabled = !isLoading, onClick = {
+                if (email.isBlank()) errorMessage = "Enter your email address first."
+                else {
+                    isLoading = true
+                    coroutineScope.launch {
+                        try {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()).await()
+                            errorMessage = "If the account is eligible, password reset instructions will be sent."
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { errorMessage = "Unable to request a password reset. Check your connection and retry." }
+                        finally { isLoading = false }
+                    }
+                }
+            }) { Text("Forgot password?") }
+
             Spacer(modifier = Modifier.height(28.dp))
 
             Button(
@@ -170,14 +186,15 @@ fun LoginScreen(
                     coroutineScope.launch {
                         val result = repository.loginUser(email.trim(), password)
                         if (result.isSuccess) {
-                            val userProfile = repository.getCurrentUserProfile()
-                            val userRole = userProfile?.role ?: "STUDENT"
-                            isLoading = false
-                            onLoginSuccess(userRole)
+                            try {
+                                val role = repository.sessionClaims().first
+                                isLoading = false
+                                onLoginSuccess(role)
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) { isLoading = false; errorMessage = com.example.placeverify.ui.safeError(e).message }
                         } else {
                             isLoading = false
-                            errorMessage = result.exceptionOrNull()?.localizedMessage
-                                ?: "Authentication failed. Incorrect email/password or account not found."
+                            errorMessage = "Sign-in failed. Check your credentials and connection, then retry."
                         }
                     }
                 },

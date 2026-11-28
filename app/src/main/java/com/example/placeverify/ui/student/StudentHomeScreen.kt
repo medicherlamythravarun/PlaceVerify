@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.placeverify.data.PlacementOpportunity
+import com.example.placeverify.data.*
 import com.example.placeverify.ui.theme.DeepNavy
 import com.example.placeverify.ui.theme.SuccessGreen
 import com.example.placeverify.ui.theme.WarningAmber
@@ -32,16 +32,14 @@ fun StudentHomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
 
-    val filters = listOf("All", "Verified Only", "High CTC", "Flagged")
+    val filters = listOf("All", "Verified Only", "CTC at least 20L INR/year", "Flagged")
 
     val filteredOpportunities = opportunities.filter { opp ->
-        val matchesSearch = opp.title.contains(searchQuery, ignoreCase = true) ||
-                opp.companyName.contains(searchQuery, ignoreCase = true) ||
-                opp.location.contains(searchQuery, ignoreCase = true)
+        val matchesSearch = opp.matchesSearch(searchQuery)
         val matchesFilter = when (selectedFilter) {
-            "Verified Only" -> opp.isVerified && opp.credibilityScore >= 90
-            "High CTC" -> opp.ctc.contains("28") || opp.ctc.contains("24") || opp.ctc.contains("22") || opp.ctc.contains("20")
-            "Flagged" -> !opp.isVerified || opp.credibilityScore < 50
+            "Verified Only" -> opp.isLegallyVerified()
+            "CTC at least 20L INR/year" -> opp.hasHighCompensation()
+            "Flagged" -> opp.isRiskFlagged()
             else -> true
         }
         matchesSearch && matchesFilter
@@ -60,14 +58,14 @@ fun StudentHomeScreen(
         ) {
             Column {
                 Text(
-                    text = "Verified Placement Feed",
+                    text = "College Placement Feed",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold
                     ),
                     color = DeepNavy
                 )
                 Text(
-                    text = "AI-verified corporate recruitment intelligence",
+                    text = "College-reviewed placement announcements",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -110,6 +108,8 @@ fun StudentHomeScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        Text("Company verification and annual INR compensation are shown only when recorded; missing data is excluded from those filters.", style = MaterialTheme.typography.bodySmall)
+
         // Filter Chips
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -128,6 +128,8 @@ fun StudentHomeScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        if (filteredOpportunities.isEmpty()) Text("No opportunities match these filters.")
 
         // Opportunities List
         LazyColumn(
@@ -174,13 +176,13 @@ fun OpportunityCard(
                 // Credibility Score Badge
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (opportunity.isVerified) SuccessGreen.copy(alpha = 0.15f) else WarningAmber.copy(alpha = 0.15f)
+                    color = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen.copy(alpha = 0.15f) else WarningAmber.copy(alpha = 0.15f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (opportunity.isVerified) {
+                        if (opportunity.legalVerificationStatus == "VERIFIED") {
                             Icon(
                                 imageVector = Icons.Default.Verified,
                                 contentDescription = "Verified",
@@ -190,11 +192,11 @@ fun OpportunityCard(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
-                            text = "${opportunity.credibilityScore}% Trust",
+                            text = if (opportunity.legalVerificationStatus == "VERIFIED") "Company verified" else "Company verification unavailable",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (opportunity.isVerified) SuccessGreen else WarningAmber
+                            color = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen else WarningAmber
                         )
                     }
                 }

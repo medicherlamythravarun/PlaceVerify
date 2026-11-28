@@ -1,6 +1,8 @@
 package com.example.placeverify.ui.auth
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,11 @@ fun RegisterScreen(
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var college by remember { mutableStateOf("") }
+    var registrationNumber by remember { mutableStateOf("") }
+    var branch by remember { mutableStateOf("") }
+    var graduationYear by remember { mutableStateOf("") }
+    var cgpa by remember { mutableStateOf("") }
+    var backlogs by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -56,6 +63,7 @@ fun RegisterScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -71,7 +79,7 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Join the verified placement network",
+                text = "Join the placement network",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -158,6 +166,14 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            OutlinedTextField(registrationNumber, { registrationNumber = it }, label = { Text("Registration number") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(branch, { branch = it }, label = { Text("Branch") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(graduationYear, { graduationYear = it }, label = { Text("Graduation year") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(cgpa, { cgpa = it }, label = { Text("CGPA (0-10)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(backlogs, { backlogs = it }, label = { Text("Active backlogs") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            Text("Academic details are self-reported; college membership requires separate approval.", style = MaterialTheme.typography.bodySmall)
+            Spacer(modifier = Modifier.height(14.dp))
+
             OutlinedTextField(
                 value = password,
                 onValueChange = {
@@ -187,6 +203,13 @@ fun RegisterScreen(
                         errorMessage = "Please fill in all registration fields."
                         return@Button
                     }
+                    val yearValue = graduationYear.toIntOrNull()
+                    val cgpaValue = cgpa.toDoubleOrNull()
+                    val backlogValue = backlogs.toIntOrNull()
+                    if (registrationNumber.isBlank() || branch.isBlank() || yearValue == null || yearValue !in 1900..2100 || cgpaValue == null || cgpaValue !in 0.0..10.0 || backlogValue == null || backlogValue !in 0..100) {
+                        errorMessage = "Enter valid academic details, CGPA and backlog count."
+                        return@Button
+                    }
                     if (password.length < 6) {
                         errorMessage = "Password must be at least 6 characters long."
                         return@Button
@@ -199,14 +222,13 @@ fun RegisterScreen(
                             email = email.trim(),
                             pass = password,
                             role = role.name,
-                            institution = college.trim()
+                            institution = college.trim(), registrationNumber = registrationNumber.trim(), branch = branch.trim(), graduationYear = yearValue, cgpa = cgpaValue, backlogs = backlogValue
                         )
                         isLoading = false
                         if (result.isSuccess) {
                             onRegisterSuccess(role)
                         } else {
-                            errorMessage = result.exceptionOrNull()?.localizedMessage
-                                ?: "Registration failed. Email may already be registered."
+                            errorMessage = "Registration could not be completed. If this account already exists, sign in; if profile setup failed, retry registration with the same credentials."
                         }
                     }
                 },

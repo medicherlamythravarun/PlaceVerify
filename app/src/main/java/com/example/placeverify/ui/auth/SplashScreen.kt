@@ -36,14 +36,17 @@ fun SplashScreen(
 
     val repository = remember { PlaceVerifyRepository() }
 
-    LaunchedEffect(key1 = true) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var sessionError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(attempt) {
+        sessionError = null
         startAnimation = true
         delay(2000)
         val currentUserId = repository.getCurrentUserId()
         if (currentUserId != null) {
-            val userProfile = repository.getCurrentUserProfile()
-            val role = userProfile?.role ?: "STUDENT"
-            onNavigateToDashboard(role)
+            try { onNavigateToDashboard(repository.sessionClaims().first) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { sessionError = com.example.placeverify.ui.safeError(e).message }
         } else {
             onNavigateToRoleSelection()
         }
@@ -100,6 +103,11 @@ fun SplashScreen(
                 textAlign = TextAlign.Center
             )
 
+            sessionError?.let {
+                Text(it, color = Color.White)
+                Button(onClick = { attempt++ }) { Text("Retry") }
+                TextButton(onClick = { repository.signOut(); onNavigateToRoleSelection() }) { Text("Sign out", color = Color.White) }
+            }
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(

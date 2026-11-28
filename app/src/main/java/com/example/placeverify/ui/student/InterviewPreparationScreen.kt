@@ -41,11 +41,11 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val db = repository.database()
-    LaunchedEffect(Unit) { try { collegeId = repository.collegeId() } catch (e: Exception) { error = e.message } }
+    LaunchedEffect(Unit) { try { collegeId = repository.collegeId() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } }
     DisposableEffect(collegeId) {
         var listener: ListenerRegistration? = null
         if (collegeId.isNotBlank()) listener = db.collection("companies").whereEqualTo("collegeId", collegeId).whereEqualTo("approved", true).addSnapshotListener { snapshot, e ->
-            if (e != null) error = "Unable to load companies: ${e.localizedMessage}"
+            if (e != null) error = com.example.placeverify.ui.safeError(e).message
             else companies = snapshot?.documents.orEmpty().map { d ->
                 val roles = (d.get("roles") as? Map<*, *>)?.values?.filterIsInstance<String>().orEmpty().sorted()
                 CompanyOption(d.id, d.getString("name").orEmpty(), roles)
@@ -55,7 +55,7 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
     }
     DisposableEffect(kitId) {
         val listener = if (kitId.isNotBlank()) db.collection("preparationKits").document(kitId).addSnapshotListener { doc, e ->
-            if (e != null) error = "Unable to load research status: ${e.localizedMessage}"
+            if (e != null) error = com.example.placeverify.ui.safeError(e).message
             else {
                 status = doc?.getString("status").orEmpty()
                 val activeJob = doc?.getString("jobId").orEmpty()
@@ -73,11 +73,11 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
         if (kitId.isNotBlank() && jobId.isNotBlank()) {
             val kit = db.collection("preparationKits").document(kitId)
             listeners += kit.collection("interviewQuestions").whereEqualTo("jobId", jobId).addSnapshotListener { snap, e ->
-                if (e != null) error = "Unable to load questions: ${e.localizedMessage}"
+                if (e != null) error = com.example.placeverify.ui.safeError(e).message
                 else questions = snap?.documents.orEmpty().map { d -> KitQuestion(d.id,d.getString("text").orEmpty(),d.getString("category").orEmpty(),d.getString("round").orEmpty(),d.getString("difficulty").orEmpty(),d.getString("answer").orEmpty(),d.getString("origin").orEmpty(),d.getString("sourceUrl").orEmpty(),d.getString("sourceTitle").orEmpty(),d.getLong("sourceCount") ?: 0) }
             }
             listeners += kit.collection("interviewExperiences").whereEqualTo("jobId", jobId).addSnapshotListener { snap, e ->
-                if (e != null) error = "Unable to load experiences: ${e.localizedMessage}"
+                if (e != null) error = com.example.placeverify.ui.safeError(e).message
                 else experiences = snap?.documents.orEmpty().map { d -> KitExperience(d.id,d.getString("text").orEmpty(),d.getString("sourceUrl").orEmpty(),d.getString("sourceTitle").orEmpty()) }
             }
         }
@@ -93,7 +93,7 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
             item { Text("Select a job role", style = MaterialTheme.typography.titleMedium) }
             items(company!!.roles) { r -> FilterChip(selected = role == r, onClick = { role = r; jobId = ""; status = ""; resultDate = null; retryDate = null; questions = emptyList(); experiences = emptyList(); kitId = repository.preparationKitId(company!!.id, r) }, label = { Text(r) }) }
             item { Button(enabled = role.isNotBlank() && !busy, onClick = {
-                scope.launch { busy = true; error = null; try { kitId = repository.requestKit(company!!.id, role) } catch (e: Exception) { error = e.localizedMessage ?: "Could not start research." }; busy = false }
+                scope.launch { busy = true; error = null; try { kitId = repository.requestKit(company!!.id, role) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }; busy = false }
             }) { Text(if (busy) "Requesting…" else "Generate Preparation Kit") } }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -133,8 +133,16 @@ private fun ProgressControls(repository: PlaceVerifyRepository, kitId: String, q
     val uid = repository.getCurrentUserId() ?: return
     val ref = remember(uid, kitId, questionId) { repository.database().collection("studentPreparationProgress").document(uid).collection("questions").document("${kitId}_$questionId") }
     var bookmarked by remember(ref) { mutableStateOf(false) }; var completed by remember(ref) { mutableStateOf(false) }
-    DisposableEffect(ref) { val l = ref.addSnapshotListener { doc, _ -> bookmarked = doc?.getBoolean("bookmarked") == true; completed = doc?.getBoolean("completed") == true }; onDispose { l.remove() } }
+    var progressError by remember(ref) { mutableStateOf<String?>(null) }
+    var progressBusy by remember(ref) { mutableStateOf(false) }
+    DisposableEffect(ref) { val l = ref.addSnapshotListener { doc, e ->
+        if (e != null) progressError = com.example.placeverify.ui.safeError(e).message
+        else { progressError = null; bookmarked = doc?.getBoolean("bookmarked") == true; completed = doc?.getBoolean("completed") == true }
+    }; onDispose { l.remove() } }
     fun toggle(field: String) {
+        if (progressBusy) return
+        progressBusy = true
+        progressError = null
         repository.database().runTransaction { transaction ->
             val current = transaction.get(ref)
             val saved = current.getBoolean("bookmarked") == true
@@ -142,8 +150,12 @@ private fun ProgressControls(repository: PlaceVerifyRepository, kitId: String, q
             transaction.set(ref, mapOf("bookmarked" to if (field == "bookmarked") !saved else saved,
                 "completed" to if (field == "completed") !done else done,
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+        }.addOnCompleteListener { result ->
+            progressBusy = false
+            if (!result.isSuccessful) progressError = com.example.placeverify.ui.safeError(result.exception ?: Exception()).message
         }
     }
-    Row { TextButton(onClick = { toggle("bookmarked") }) { Text(if (bookmarked) "Bookmarked" else "Bookmark") }
-        TextButton(onClick = { toggle("completed") }) { Text(if (completed) "Completed" else "Mark complete") } }
+    progressError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Row { TextButton(onClick = { toggle("bookmarked") }, enabled = !progressBusy) { Text(if (bookmarked) "Bookmarked" else "Bookmark") }
+        TextButton(onClick = { toggle("completed") }, enabled = !progressBusy) { Text(if (completed) "Completed" else "Mark complete") } }
 }

@@ -22,6 +22,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.UserProfile
 import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.example.placeverify.ui.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import com.example.placeverify.ui.theme.CardBorder
 import com.example.placeverify.ui.theme.DeepNavy
 import com.example.placeverify.ui.theme.ErrorRed
@@ -36,15 +42,14 @@ fun UserProfileScreen(
     onReportSuspicious: (() -> Unit)? = null
 ) {
     val repository = remember { PlaceVerifyRepository() }
-    var userProfile by remember { mutableStateOf<UserProfile?>(PlaceVerifyRepository.cachedProfile) }
+    val model: PortalViewModel = viewModel()
+    val profileState by model.profile.collectAsStateWithLifecycle()
+    val userProfile = (profileState as? LoadState.Success)?.data
     var showLogoutDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        val fetched = repository.getCurrentUserProfile()
-        if (fetched != null) {
-            userProfile = fetched
-        }
-    }
+    var showDeletionDialog by remember { mutableStateOf(false) }
+    var deletionMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { model.profile() }
 
     if (showLogoutDialog) {
         AlertDialog(
@@ -71,6 +76,14 @@ fun UserProfileScreen(
         )
     }
 
+    if (showDeletionDialog) AlertDialog(onDismissRequest={showDeletionDialog=false},
+        title={Text("Request account deletion")},
+        text={Text("Submit a request to delete your account and associated personal data. An administrator must complete the request; this does not delete data immediately.")},
+        confirmButton={Button(onClick={showDeletionDialog=false; scope.launch {
+            try { FirebaseFunctions.getInstance("us-central1").getHttpsCallable("requestAccountDeletion").call().await(); deletionMessage="Deletion request submitted. Contact your college administrator for completion." }
+            catch (e: Exception) { deletionMessage=safeError(e).message }
+        }}) {Text("Submit request")}},dismissButton={TextButton(onClick={showDeletionDialog=false}) {Text("Cancel")}})
+
     Scaffold(
         topBar = {
             if (onBack != null) {
@@ -92,7 +105,10 @@ fun UserProfileScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = DeepNavy)
+                when (val state = profileState) {
+                    is LoadState.Error -> Column { Text(state.message); Button(onClick = { model.profile(true) }) { Text("Retry") }; TextButton(onClick = { repository.signOut(); onLogout() }) { Text("Sign out") } }
+                    else -> CircularProgressIndicator(color = DeepNavy)
+                }
             }
         } else {
             val profile = userProfile!!
@@ -113,7 +129,7 @@ fun UserProfileScreen(
                     modifier = Modifier.align(Alignment.Start)
                 )
                 Text(
-                    text = "Your verified account settings & platform credentials",
+                    text = "Your account details",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Start)
@@ -162,7 +178,7 @@ fun UserProfileScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Verified,
-                            contentDescription = "Verified",
+                            contentDescription = "Role",
                             tint = RoyalBlue,
                             modifier = Modifier.size(16.dp)
                         )
@@ -211,12 +227,14 @@ fun UserProfileScreen(
                         ProfileDetailRow(
                             icon = Icons.Default.Person,
                             label = "Account Status",
-                            value = "Verified & Active ✓"
+                            value = "Signed in"
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
+                deletionMessage?.let { Text(it) }
+                TextButton(onClick={showDeletionDialog=true}) { Text("Request account and data deletion") }
 
                 // Optional Report Suspicious Announcement Option in Profile
                 onReportSuspicious?.let { onReport ->

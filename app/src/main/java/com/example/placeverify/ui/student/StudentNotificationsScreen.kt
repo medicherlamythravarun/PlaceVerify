@@ -34,7 +34,7 @@ fun StudentNotificationsScreen(
             color = DeepNavy
         )
         Text(
-            text = "Real-time updates on verified drives & scam alerts",
+            text = "Your placement notifications",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
