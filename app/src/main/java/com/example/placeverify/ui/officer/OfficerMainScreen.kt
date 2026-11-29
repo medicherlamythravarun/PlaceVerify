@@ -2,14 +2,9 @@ package com.example.placeverify.ui.officer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AddCircle
@@ -44,7 +39,6 @@ sealed class OfficerTab(val route: String, val title: String, val icon: ImageVec
     object Registrations : OfficerTab("registrations", "Registrations", Icons.Default.People)
     object Reports : OfficerTab("reports", "Reports", Icons.Default.Report)
     object Eligibility : OfficerTab("eligibility", "Students", Icons.Default.School)
-    object Menu : OfficerTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,11 +76,11 @@ fun OfficerMainScreen(
         DrawerMenuItem("eligibility", "Student Eligibility", Icons.Default.School)
     )
 
-    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Drives on right)
+    // Clean Bottom Navigation Bar without redundant "Menu" tab (Dashboard, Drives, Registrations)
     val bottomTabs = listOf(
-        OfficerTab.Menu,
         OfficerTab.Dashboard,
-        OfficerTab.Drives
+        OfficerTab.Drives,
+        OfficerTab.Registrations
     )
 
     val repository = remember { PlaceVerifyRepository() }
@@ -105,7 +99,11 @@ fun OfficerMainScreen(
     if (showExitDialog) {
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
-            title = { Text("Exit PlaceVerify") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = PureWhite,
+            titleContentColor = DarkCharcoal,
+            textContentColor = TextCharcoal,
+            title = { Text("Exit PlaceVerify", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to exit the application?") },
             confirmButton = {
                 Button(
@@ -116,14 +114,14 @@ fun OfficerMainScreen(
                             activity.moveTaskToBack(true)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = UnverifiedText)
                 ) {
-                    Text("Exit", color = Color.White)
+                    Text("Exit", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 OutlinedButton(onClick = { showExitDialog = false }) {
-                    Text("Cancel")
+                    Text("Cancel", color = DarkCharcoal)
                 }
             }
         )
@@ -159,41 +157,39 @@ fun OfficerMainScreen(
                         Text(
                             text = "PlaceVerify Officer",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText
+                            color = DarkCharcoal
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = { isDrawerOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryYellow)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryAmberYellow)
                 )
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = PrimaryWhite,
-                    contentColor = PrimaryText
+                    containerColor = PureWhite,
+                    contentColor = DarkCharcoal,
+                    tonalElevation = 4.dp
                 ) {
                     bottomTabs.forEach { tab ->
+                        val isSelected = selectedTab == tab
                         NavigationBarItem(
                             icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title) },
-                            selected = selectedTab == tab,
+                            label = { Text(tab.title, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                            selected = isSelected,
                             onClick = {
-                                if (tab == OfficerTab.Menu) {
-                                    isDrawerOpen = true
-                                } else {
-                                    if (tab == OfficerTab.Post) editingDraftId = null
-                                    selectedTab = tab
-                                }
+                                if (tab == OfficerTab.Post) editingDraftId = null
+                                selectedTab = tab
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PrimaryText,
-                                selectedTextColor = PrimaryText,
-                                unselectedIconColor = SecondaryText,
-                                unselectedTextColor = SecondaryText,
-                                indicatorColor = PrimaryYellow
+                                selectedIconColor = DarkCharcoal,
+                                selectedTextColor = DarkCharcoal,
+                                unselectedIconColor = MutedSlateGray,
+                                unselectedTextColor = MutedSlateGray,
+                                indicatorColor = ActivePillYellow
                             )
                         )
                     }
@@ -217,7 +213,6 @@ fun OfficerMainScreen(
                     is OfficerTab.Post -> key(editingDraftId) { CreateAnnouncementScreen(draftId = editingDraftId, onPostSuccess = { editingDraftId = null; model.opportunities(student = false, force = true); selectedTab = OfficerTab.Drives }) }
                     is OfficerTab.Reports -> LoadContent(reports, { model.reports(force = true) }) { OfficerReportsScreen(it) }
                     is OfficerTab.Eligibility -> StudentEligibilityScreen()
-                    is OfficerTab.Menu -> Unit
                 }
             }
         }

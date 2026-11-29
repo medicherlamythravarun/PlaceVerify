@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.MisinformationReport
-import com.example.placeverify.ui.theme.DeepNavy
+import com.example.placeverify.ui.theme.DarkCharcoal
 
 @Composable
 fun AdminMisinformationScreen(
@@ -26,7 +26,7 @@ fun AdminMisinformationScreen(
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold
             ),
-            color = DeepNavy
+            color = DarkCharcoal
         )
         Text(
             text = "Reports submitted by members of your college",
@@ -41,7 +41,7 @@ fun AdminMisinformationScreen(
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(reports) { report ->
+            items(reports, key = { it.id }) { report ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -58,7 +58,7 @@ fun AdminMisinformationScreen(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = DeepNavy
+                            color = DarkCharcoal
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(

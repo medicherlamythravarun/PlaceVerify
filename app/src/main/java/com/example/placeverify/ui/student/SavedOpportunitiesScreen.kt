@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.PlacementOpportunity
-import com.example.placeverify.ui.theme.DeepNavy
+import com.example.placeverify.ui.theme.DarkCharcoal
 
 @Composable
 fun SavedOpportunitiesScreen(
@@ -27,7 +27,7 @@ fun SavedOpportunitiesScreen(
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold
             ),
-            color = DeepNavy
+            color = DarkCharcoal
         )
         Text(
             text = "Quick access to your bookmarked drives",
@@ -52,7 +52,7 @@ fun SavedOpportunitiesScreen(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(opportunities) { opp ->
+                items(opportunities, key = { it.id }) { opp ->
                     OpportunityCard(opportunity = opp, onClick = { onOpportunityClick(opp) })
                 }
             }

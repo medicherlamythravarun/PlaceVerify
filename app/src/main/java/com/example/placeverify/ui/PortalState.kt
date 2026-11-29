@@ -14,11 +14,13 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface LoadState<out T> {
     data object Loading : LoadState<Nothing>
@@ -79,13 +81,13 @@ class PortalViewModel : ViewModel() {
     fun opportunities(student: Boolean, force: Boolean = false) {
         if (!force && oppJob?.isActive == true) return
         oppJob?.cancel()
-        oppJob = viewModelScope.launch {
+        oppJob = viewModelScope.launch(Dispatchers.IO) {
             _opportunities.value = LoadState.Loading
             repo.getOpportunitiesFlow(student)
                 .catch { e -> _opportunities.value = safeError(e) }
                 .collect { list ->
                     val updatedList = if (student) {
-                        val saved = repo.savedPlacementIds()
+                        val saved = try { repo.savedPlacementIds() } catch (_: Exception) { emptySet() }
                         list.map { it.copy(isSaved = it.id in saved) }
                     } else list
                     _opportunities.value = if (updatedList.isEmpty()) LoadState.Empty else LoadState.Success(updatedList)
@@ -96,7 +98,7 @@ class PortalViewModel : ViewModel() {
     fun applications(force: Boolean = false) {
         if (!force && appJob?.isActive == true) return
         appJob?.cancel()
-        appJob = viewModelScope.launch {
+        appJob = viewModelScope.launch(Dispatchers.IO) {
             _applications.value = LoadState.Loading
             repo.getApplicationsFlow()
                 .catch { e -> _applications.value = safeError(e) }
@@ -109,7 +111,7 @@ class PortalViewModel : ViewModel() {
     fun notifications(force: Boolean = false) {
         if (!force && notifJob?.isActive == true) return
         notifJob?.cancel()
-        notifJob = viewModelScope.launch {
+        notifJob = viewModelScope.launch(Dispatchers.IO) {
             _notifications.value = LoadState.Loading
             repo.getNotificationsFlow()
                 .catch { e -> _notifications.value = safeError(e) }
@@ -122,7 +124,7 @@ class PortalViewModel : ViewModel() {
     fun reports(force: Boolean = false) {
         if (!force && reportJob?.isActive == true) return
         reportJob?.cancel()
-        reportJob = viewModelScope.launch {
+        reportJob = viewModelScope.launch(Dispatchers.IO) {
             _reports.value = LoadState.Loading
             repo.getReportsFlow()
                 .catch { e -> _reports.value = safeError(e) }
@@ -135,7 +137,7 @@ class PortalViewModel : ViewModel() {
     fun requests(force: Boolean = false) {
         if (!force && requestJob?.isActive == true) return
         requestJob?.cancel()
-        requestJob = viewModelScope.launch {
+        requestJob = viewModelScope.launch(Dispatchers.IO) {
             _requests.value = LoadState.Loading
             repo.getRequestsFlow()
                 .catch { e -> _requests.value = safeError(e) }
@@ -146,7 +148,8 @@ class PortalViewModel : ViewModel() {
     }
 
     fun profile(force: Boolean = false) {
-        viewModelScope.launch {
+        if (!force && _profile.value is LoadState.Success) return
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 val p = repo.getCurrentUserProfile() ?: throw IllegalStateException("Profile unavailable")
                 _profile.value = LoadState.Success(p)

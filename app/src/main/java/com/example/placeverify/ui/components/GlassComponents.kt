@@ -16,15 +16,15 @@ import androidx.compose.ui.unit.dp
 import com.example.placeverify.ui.theme.*
 
 val LiquidNavyGradient = Brush.linearGradient(
-    colors = listOf(JetBlack, Color(0xFF1E1E24), JetBlack)
+    colors = listOf(DarkCharcoal, Color(0xFF1E293B), DarkCharcoal)
 )
 
 val LiquidBlueGradient = Brush.linearGradient(
-    colors = listOf(JetBlack, JetBlack)
+    colors = listOf(DarkCharcoal, DarkCharcoal)
 )
 
 val LiquidGlassBackdrop = Brush.verticalGradient(
-    colors = listOf(SunnyYellow, SunnyYellow)
+    colors = listOf(PrimaryAmberYellow, PrimaryAmberYellow)
 )
 
 val GlassBorderBrush = Brush.linearGradient(

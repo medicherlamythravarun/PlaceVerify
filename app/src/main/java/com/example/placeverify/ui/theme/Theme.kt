@@ -5,20 +5,20 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 private val PlaceVerifyColorScheme = lightColorScheme(
-    primary = PrimaryText,
-    onPrimary = PrimaryWhite,
-    primaryContainer = PrimaryYellow,
-    onPrimaryContainer = PrimaryText,
-    secondary = PrimaryText,
-    onSecondary = PrimaryWhite,
-    background = PrimaryWhite,
-    onBackground = PrimaryText,
-    surface = PrimaryWhite,
-    onSurface = PrimaryText,
+    primary = PrimaryAmberYellow,
+    onPrimary = DarkCharcoal,
+    primaryContainer = ActivePillYellow,
+    onPrimaryContainer = DarkCharcoal,
+    secondary = DarkCharcoal,
+    onSecondary = PureWhite,
+    background = OffWhiteSurface,
+    onBackground = TextCharcoal,
+    surface = PureWhite,
+    onSurface = TextCharcoal,
     surfaceVariant = DisabledSurface,
-    onSurfaceVariant = SecondaryText,
-    error = ErrorRed,
-    onError = PrimaryWhite,
+    onSurfaceVariant = MutedSlateGray,
+    error = UnverifiedText,
+    onError = PureWhite,
     outline = BorderColor
 )
 

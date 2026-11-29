@@ -43,20 +43,24 @@ fun PVPrimaryButton(
         enabled = enabled && !loading,
         shape = ButtonCornerShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = PrimaryText,
-            contentColor = PrimaryWhite,
+            containerColor = DarkCharcoal,
+            contentColor = PureWhite,
             disabledContainerColor = DisabledSurface,
-            disabledContentColor = MutedText
+            disabledContentColor = MutedSlateGray
         )
     ) {
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = PrimaryWhite,
+                color = PrimaryAmberYellow,
                 strokeWidth = 2.dp
             )
         } else {
-            Text(text = text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = PrimaryWhite)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = PureWhite
+            )
         }
     }
 }
@@ -76,13 +80,17 @@ fun PVSecondaryButton(
         enabled = enabled,
         shape = ButtonCornerShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = PrimaryYellow,
-            contentColor = PrimaryText,
+            containerColor = PrimaryAmberYellow,
+            contentColor = DarkCharcoal,
             disabledContainerColor = DisabledSurface,
-            disabledContentColor = MutedText
+            disabledContentColor = MutedSlateGray
         )
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = DarkCharcoal
+        )
     }
 }
 
@@ -92,7 +100,7 @@ fun PVOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    color: Color = PrimaryText
+    color: Color = DarkCharcoal
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -134,16 +142,16 @@ fun PVTextField(
             singleLine = singleLine,
             shape = InputCornerShape,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = PrimaryText,
+                focusedBorderColor = DarkCharcoal,
                 unfocusedBorderColor = BorderColor,
-                focusedLabelColor = PrimaryText,
-                unfocusedLabelColor = SecondaryText,
-                focusedContainerColor = PrimaryWhite,
-                unfocusedContainerColor = PrimaryWhite
+                focusedLabelColor = DarkCharcoal,
+                unfocusedLabelColor = MutedSlateGray,
+                focusedContainerColor = PureWhite,
+                unfocusedContainerColor = PureWhite
             )
         )
         if (isError && !errorMessage.isNullOrBlank()) {
-            Text(text = errorMessage, style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+            Text(text = errorMessage, style = MaterialTheme.typography.bodySmall, color = UnverifiedText)
         }
     }
 }
@@ -159,15 +167,15 @@ fun PVSearchBar(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MutedText) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = PrimaryText) },
+        placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = DarkCharcoal) },
         singleLine = true,
         shape = InputCornerShape,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PrimaryText,
+            focusedBorderColor = DarkCharcoal,
             unfocusedBorderColor = BorderColor,
-            focusedContainerColor = PrimaryWhite,
-            unfocusedContainerColor = PrimaryWhite
+            focusedContainerColor = PureWhite,
+            unfocusedContainerColor = PureWhite
         )
     )
 }
@@ -184,16 +192,16 @@ fun PVTopAppBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = DarkCharcoal
             )
         },
         navigationIcon = {
             IconButton(onClick = onMenuClick) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
             }
         },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryYellow)
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = OffWhiteSurface)
     )
 }
 
@@ -201,7 +209,7 @@ fun PVTopAppBar(
 fun PVCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    backgroundColor: Color = PrimaryWhite,
+    backgroundColor: Color = PureWhite,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cardMod = if (onClick != null) {
@@ -219,7 +227,7 @@ fun PVCard(
         modifier = cardMod,
         shape = CardCornerShape,
         colors = CardDefaults.cardColors(containerColor = backgroundColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -247,19 +255,19 @@ fun PVStatusChip(
     }
 
     val bg = when {
-        isExpired -> SoftRoseBg
-        secLevel == "GREAT" -> SoftGreenBg
-        secLevel == "MEDIUM" -> SoftAmberBg
-        secLevel == "RISKY" -> SoftRoseBg
-        else -> SoftRoseBg
+        isExpired -> UnverifiedBg
+        secLevel == "GREAT" -> VerifiedBg
+        secLevel == "MEDIUM" -> RiskyBg
+        secLevel == "RISKY" -> UnverifiedBg
+        else -> UnverifiedBg
     }
 
     val color = when {
-        isExpired -> ErrorRed
-        secLevel == "GREAT" -> SuccessGreen
-        secLevel == "MEDIUM" -> WarningAmber
-        secLevel == "RISKY" -> ErrorRed
-        else -> ErrorRed
+        isExpired -> UnverifiedText
+        secLevel == "GREAT" -> VerifiedText
+        secLevel == "MEDIUM" -> RiskyText
+        secLevel == "RISKY" -> UnverifiedText
+        else -> UnverifiedText
     }
 
     Surface(
@@ -305,8 +313,8 @@ fun PVStatCard(
             .border(1.dp, BorderColor, CardCornerShape)
             .clickable(onClick = onClick),
         shape = CardCornerShape,
-        colors = CardDefaults.cardColors(containerColor = PrimaryWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -316,21 +324,21 @@ fun PVStatCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(SoftYellow),
+                    .background(SoftYellowSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = label, tint = PrimaryText, modifier = Modifier.size(20.dp))
+                Icon(imageVector = icon, contentDescription = label, tint = DarkCharcoal, modifier = Modifier.size(20.dp))
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = DarkCharcoal
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = SecondaryText
+                color = MutedSlateGray
             )
         }
     }
@@ -353,20 +361,20 @@ fun PVSectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = DarkCharcoal
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryText
+                    color = MutedSlateGray
                 )
             }
         }
 
         if (!actionText.isNullOrBlank() && onActionClick != null) {
             TextButton(onClick = onActionClick) {
-                Text(text = actionText, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                Text(text = actionText, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
             }
         }
     }
@@ -385,7 +393,7 @@ fun PVEmptyState(
             .fillMaxWidth()
             .border(1.dp, BorderColor, CardCornerShape),
         shape = CardCornerShape,
-        colors = CardDefaults.cardColors(containerColor = PrimaryWhite)
+        colors = CardDefaults.cardColors(containerColor = PureWhite)
     ) {
         Column(
             modifier = Modifier
@@ -398,16 +406,16 @@ fun PVEmptyState(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(SoftYellow),
+                    .background(SoftYellowSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = null, tint = PrimaryText, modifier = Modifier.size(28.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = DarkCharcoal, modifier = Modifier.size(28.dp))
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = SecondaryText
+                color = MutedSlateGray
             )
             if (!actionLabel.isNullOrBlank() && onAction != null) {
                 Spacer(modifier = Modifier.height(14.dp))
@@ -429,30 +437,30 @@ fun PVConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(22.dp),
-        containerColor = PrimaryWhite,
-        titleContentColor = PrimaryText,
-        textContentColor = PrimaryText,
+        containerColor = PureWhite,
+        titleContentColor = DarkCharcoal,
+        textContentColor = DarkCharcoal,
         title = { Text(text = title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)) },
-        text = { Text(text = message, style = MaterialTheme.typography.bodyMedium, color = SecondaryText) },
+        text = { Text(text = message, style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 shape = ButtonCornerShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (destructive) ErrorRed else PrimaryText,
-                    contentColor = PrimaryWhite
+                    containerColor = if (destructive) UnverifiedText else DarkCharcoal,
+                    contentColor = PureWhite
                 )
             ) {
-                Text(text = confirmText, fontWeight = FontWeight.Bold, color = PrimaryWhite)
+                Text(text = confirmText, fontWeight = FontWeight.Bold, color = PureWhite)
             }
         },
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss,
                 shape = ButtonCornerShape,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryText)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkCharcoal)
             ) {
-                Text(text = "Cancel", fontWeight = FontWeight.Bold, color = PrimaryText)
+                Text(text = "Cancel", fontWeight = FontWeight.Bold, color = DarkCharcoal)
             }
         }
     )

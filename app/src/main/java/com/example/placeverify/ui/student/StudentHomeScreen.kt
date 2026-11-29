@@ -38,22 +38,26 @@ fun StudentHomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
 
-    val filterCategories = listOf(
-        FilterCategory("All", "All Drives", Icons.Default.Work),
-        FilterCategory("Verified Only", "Verified", Icons.Default.Verified),
-        FilterCategory("CTC at least 20L INR/year", "High CTC (>20L)", Icons.Default.MonetizationOn),
-        FilterCategory("Flagged", "Risk Alerts", Icons.Default.GppBad)
-    )
+    val filterCategories = remember {
+        listOf(
+            FilterCategory("All", "All Drives", Icons.Default.Work),
+            FilterCategory("Verified Only", "Verified", Icons.Default.Verified),
+            FilterCategory("CTC at least 20L INR/year", "High CTC (>20L)", Icons.Default.MonetizationOn),
+            FilterCategory("Flagged", "Risk Alerts", Icons.Default.GppBad)
+        )
+    }
 
-    val filteredOpportunities = opportunities.filter { opp ->
-        val matchesSearch = opp.matchesSearch(searchQuery)
-        val matchesFilter = when (selectedFilter) {
-            "Verified Only" -> opp.isLegallyVerified()
-            "CTC at least 20L INR/year" -> opp.hasHighCompensation()
-            "Flagged" -> opp.isRiskFlagged()
-            else -> true
+    val filteredOpportunities = remember(searchQuery, selectedFilter, opportunities) {
+        opportunities.filter { opp ->
+            val matchesSearch = opp.matchesSearch(searchQuery)
+            val matchesFilter = when (selectedFilter) {
+                "Verified Only" -> opp.isLegallyVerified()
+                "CTC at least 20L INR/year" -> opp.hasHighCompensation()
+                "Flagged" -> opp.isRiskFlagged()
+                else -> true
+            }
+            matchesSearch && matchesFilter
         }
-        matchesSearch && matchesFilter
     }
 
     Column(
@@ -63,7 +67,7 @@ fun StudentHomeScreen(
             .background(OffWhiteBg)
             .padding(16.dp)
     ) {
-        // Top Header Banner with Profile Avatar Button
+        // Top Header Banner with Title
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -75,7 +79,7 @@ fun StudentHomeScreen(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold
                     ),
-                    color = DeepNavy
+                    color = DarkCharcoal
                 )
                 Text(
                     text = "College-reviewed corporate recruitment opportunities",
@@ -92,29 +96,30 @@ fun StudentHomeScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search company, role or location...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = RoyalBlue) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = DarkCharcoal) },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = PureWhite,
                 unfocusedContainerColor = PureWhite,
-                focusedBorderColor = RoyalBlue,
+                focusedBorderColor = DarkCharcoal,
                 unfocusedBorderColor = CardBorder
             )
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Category Icon Selector Chips (Inspired by UI Reference)
+        // Category Icon Selector Chips
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(filterCategories) { cat ->
+            items(filterCategories, key = { it.id }) { cat ->
                 val isSelected = selectedFilter == cat.id
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) DeepNavy else PureWhite,
+                    color = if (isSelected) DarkCharcoal else PureWhite,
+                    border = if (!isSelected) androidx.compose.foundation.BorderStroke(1.dp, CardBorder) else null,
                     shadowElevation = if (isSelected) 3.dp else 1.dp,
                     modifier = Modifier.clickable { selectedFilter = cat.id }
                 ) {
@@ -125,7 +130,7 @@ fun StudentHomeScreen(
                         Icon(
                             imageVector = cat.icon,
                             contentDescription = cat.label,
-                            tint = if (isSelected) PureWhite else RoyalBlue,
+                            tint = if (isSelected) PrimaryAmberYellow else DarkCharcoal,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -158,7 +163,7 @@ fun StudentHomeScreen(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filteredOpportunities) { opp ->
+                items(filteredOpportunities, key = { it.id }) { opp ->
                     OpportunityCard(opportunity = opp, onClick = { onOpportunityClick(opp) })
                 }
             }
@@ -174,10 +179,10 @@ fun OpportunityCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, CardBorder.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -195,7 +200,7 @@ fun OpportunityCard(
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     ),
-                    color = DeepNavy
+                    color = DarkCharcoal
                 )
 
                 val secLevel = opportunity.getSecurityLevel()
@@ -264,7 +269,7 @@ fun OpportunityCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = SoftBlueBg
+                    color = SoftYellowSurface
                 ) {
                     Text(
                         text = "CTC: ${opportunity.ctc}",
@@ -272,7 +277,7 @@ fun OpportunityCard(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.Bold
                         ),
-                        color = RoyalBlue
+                        color = DarkCharcoal
                     )
                 }
 

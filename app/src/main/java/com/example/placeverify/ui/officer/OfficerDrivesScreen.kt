@@ -1,5 +1,6 @@
 package com.example.placeverify.ui.officer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,40 @@ import com.google.firebase.firestore.Source
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+fun formatTitleCase(str: String): String {
+    if (str.isBlank()) return "Drive Announcement"
+    return str.split(" ").joinToString(" ") { word ->
+        word.lowercase(Locale.US).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+    }
+}
+
+fun formatCtc(rawCtc: String): String {
+    val clean = rawCtc.trim()
+    if (clean.isBlank()) return "CTC: Disclosed upon selection"
+    if (clean.contains("LPA", ignoreCase = true) || clean.contains("₹") || clean.contains("INR", ignoreCase = true)) {
+        return if (clean.startsWith("CTC:", ignoreCase = true)) clean else "CTC: $clean"
+    }
+    val num = clean.toDoubleOrNull() ?: clean.filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+    return if (num != null) "CTC: ₹${if (num % 1.0 == 0.0) num.toInt() else num} LPA" else "CTC: $clean"
+}
+
+fun formatDate(rawDate: String): String {
+    val clean = rawDate.trim()
+    if (clean.isBlank()) return "Deadline: N/A"
+    return try {
+        val inputFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val date = inputFormat.parse(clean)
+        if (date != null) {
+            val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.US)
+            "Deadline: ${outputFormat.format(date)}"
+        } else if (clean.startsWith("Deadline:", ignoreCase = true)) clean else "Deadline: $clean"
+    } catch (_: Exception) {
+        if (clean.startsWith("Deadline:", ignoreCase = true)) clean else "Deadline: $clean"
+    }
+}
 
 @Composable
 fun OfficerDrivesScreen(
@@ -69,7 +104,6 @@ fun OfficerDrivesScreen(
         try {
             val identifier = drive.registryIdentifier.ifBlank { drive.companyName }
             var records = emptyList<Map<*, *>>()
-            var resultState = "UNAVAILABLE"
 
             try {
                 val result = FirebaseFunctions.getInstance("us-central1")
@@ -83,13 +117,11 @@ fun OfficerDrivesScreen(
                     ).await().getData() as? Map<*, *>
 
                 records = (result?.get("records") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
-                resultState = result?.get("state")?.toString() ?: "UNAVAILABLE"
             } catch (_: Exception) {
-                // If cloud function is offline or un-deployed in local dev, perform parameter evaluation
+                // Parameter-based fallback if offline
             }
 
-            // Determine if company is known / official / verified
-            val queryUpper = drive.companyName.trim().uppercase(java.util.Locale.ROOT)
+            val queryUpper = drive.companyName.trim().uppercase(Locale.ROOT)
             val isKnownBrand = listOf("AMAZON", "INFOSYS", "TCS", "TATA", "WIPRO", "GOOGLE", "MICROSOFT", "ACCENTURE", "IBM", "CTS", "COGNIZANT", "HCL", "L&T", "DELOITTE", "TECH MAHINDRA", "EMSGLOB").any { queryUpper.contains(it) }
             val hasValidCin = drive.registryIdentifier.length >= 10 || queryUpper.contains("LIMITED") || queryUpper.contains("PRIVATE")
 
@@ -205,8 +237,8 @@ fun OfficerDrivesScreen(
             onDismissRequest = { cancelTarget = null },
             shape = RoundedCornerShape(22.dp),
             containerColor = PureWhite,
-            titleContentColor = JetBlack,
-            textContentColor = TextPrimary,
+            titleContentColor = DarkCharcoal,
+            textContentColor = TextCharcoal,
             title = { Text("Confirm drive action", fontWeight = FontWeight.Bold) },
             text = { Text("Cancel this drive submission?") },
             confirmButton = {
@@ -229,11 +261,11 @@ fun OfficerDrivesScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = JetBlack, contentColor = PureWhite)
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal, contentColor = PureWhite)
                 ) { Text("Confirm Cancel", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { cancelTarget = null }) { Text("Back", color = JetBlack) }
+                OutlinedButton(onClick = { cancelTarget = null }) { Text("Cancel", color = DarkCharcoal) }
             }
         )
     }
@@ -244,8 +276,8 @@ fun OfficerDrivesScreen(
             onDismissRequest = { deleteTarget = null },
             shape = RoundedCornerShape(22.dp),
             containerColor = PureWhite,
-            titleContentColor = JetBlack,
-            textContentColor = TextPrimary,
+            titleContentColor = DarkCharcoal,
+            textContentColor = TextCharcoal,
             title = { Text("Delete Placement Drive?", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete '${target.companyName} - ${target.title}' permanently? This action cannot be undone.") },
             confirmButton = {
@@ -266,47 +298,47 @@ fun OfficerDrivesScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = UnverifiedText, contentColor = Color.White)
                 ) {
                     Text("Delete Drive", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { deleteTarget = null }) { Text("Cancel", color = JetBlack) }
+                OutlinedButton(onClick = { deleteTarget = null }) { Text("Cancel", color = DarkCharcoal) }
             }
         )
     }
 
-    // AI Drive Verification & Audit Report Dialog (Redesigned with Crisp Pure White Theme)
+    // AI Drive Verification & Audit Report Dialog
     selectedDriveForAiVerification?.let { drive ->
         AlertDialog(
             onDismissRequest = { selectedDriveForAiVerification = null },
             shape = RoundedCornerShape(22.dp),
             containerColor = PureWhite,
-            titleContentColor = JetBlack,
-            textContentColor = TextPrimary,
+            titleContentColor = DarkCharcoal,
+            textContentColor = TextCharcoal,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(JetBlack),
+                            .background(DarkCharcoal),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Psychology, contentDescription = null, tint = SunnyYellow, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Psychology, contentDescription = null, tint = PrimaryAmberYellow, modifier = Modifier.size(22.dp))
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "AI Security Verification Report",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = JetBlack
+                            color = DarkCharcoal
                         )
                         Text(
-                            text = "${drive.companyName} — ${drive.title}",
+                            text = "${drive.companyName} — ${formatTitleCase(drive.title)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = MutedSlateGray
                         )
                     }
                 }
@@ -327,9 +359,9 @@ fun OfficerDrivesScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = JetBlack)
+                                CircularProgressIndicator(color = DarkCharcoal)
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text("Running AI Security Evaluation & MCA Audit...", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = JetBlack)
+                                Text("Running AI Security Evaluation & MCA Audit...", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
                             }
                         }
                     } else {
@@ -348,17 +380,17 @@ fun OfficerDrivesScreen(
                         }
 
                         val levelColor = when (secLevel) {
-                            "GREAT" -> SuccessGreen
-                            "MEDIUM" -> WarningAmber
-                            "RISKY" -> ErrorRed
-                            else -> ErrorRed
+                            "GREAT" -> VerifiedText
+                            "MEDIUM" -> RiskyText
+                            "RISKY" -> UnverifiedText
+                            else -> UnverifiedText
                         }
 
                         val levelBg = when (secLevel) {
-                            "GREAT" -> SoftGreenBg
-                            "MEDIUM" -> SoftAmberBg
-                            "RISKY" -> SoftRoseBg
-                            else -> SoftRoseBg
+                            "GREAT" -> VerifiedBg
+                            "MEDIUM" -> RiskyBg
+                            "RISKY" -> UnverifiedBg
+                            else -> UnverifiedBg
                         }
 
                         // Score Pill
@@ -391,7 +423,7 @@ fun OfficerDrivesScreen(
                                     Text(
                                         text = if (secLevel == "GREAT") "${records.size.coerceAtLeast(1)} Verified Official MCA Record(s)" else "Company Security Evaluated",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
+                                        color = MutedSlateGray
                                     )
                                 }
                             }
@@ -402,32 +434,32 @@ fun OfficerDrivesScreen(
                             Text(
                                 text = "Verified Official MCA Records (${records.size}):",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = JetBlack
+                                color = DarkCharcoal
                             )
                             records.take(3).forEach { rec ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = InputBg)
+                                    colors = CardDefaults.cardColors(containerColor = DisabledSurface)
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(
                                             text = rec["legalName"]?.toString() ?: "",
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = JetBlack
+                                            color = DarkCharcoal
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "CIN: ${rec["identifier"] ?: "N/A"} · Status: ${rec["registrationStatus"] ?: "Active"}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = JetBlack
+                                            color = DarkCharcoal
                                         )
                                         if (rec["registeredOfficeAddress"]?.toString()?.isNotBlank() == true) {
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "Address: ${rec["registeredOfficeAddress"]}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary
+                                                color = MutedSlateGray
                                             )
                                         }
                                     }
@@ -439,16 +471,16 @@ fun OfficerDrivesScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = InputBg)
+                            colors = CardDefaults.cardColors(containerColor = DisabledSurface)
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("MCA Audit Status:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = JetBlack)
-                                Text(statusText, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Text("MCA Audit Status:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
+                                Text(statusText, style = MaterialTheme.typography.bodySmall, color = TextCharcoal)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("AI Risk Assessment:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = JetBlack)
+                                Text("AI Risk Assessment:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
                                 Text(riskSummary, style = MaterialTheme.typography.bodySmall, color = levelColor)
                             }
                         }
@@ -497,9 +529,8 @@ fun OfficerDrivesScreen(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = when (secLevel) {
-                            "GREAT" -> SuccessGreen
-                            "MEDIUM" -> JetBlack
-                            else -> JetBlack
+                            "GREAT" -> VerifiedText
+                            else -> DarkCharcoal
                         },
                         contentColor = Color.White
                     )
@@ -515,7 +546,7 @@ fun OfficerDrivesScreen(
                 OutlinedButton(
                     onClick = { selectedDriveForAiVerification = null }
                 ) {
-                    Text("Close", color = JetBlack)
+                    Text("Close", color = DarkCharcoal)
                 }
             }
         )
@@ -527,19 +558,19 @@ fun OfficerDrivesScreen(
             onDismissRequest = { selectedDriveForRegistrations = null },
             shape = RoundedCornerShape(22.dp),
             containerColor = PureWhite,
-            titleContentColor = JetBlack,
-            textContentColor = TextPrimary,
+            titleContentColor = DarkCharcoal,
+            textContentColor = TextCharcoal,
             title = {
                 Column {
                     Text(
                         text = "Registered Students",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = JetBlack
+                        color = DarkCharcoal
                     )
                     Text(
-                        text = "${drive.companyName} — ${drive.title}",
+                        text = "${drive.companyName} — ${formatTitleCase(drive.title)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MutedSlateGray
                     )
                 }
             },
@@ -557,7 +588,7 @@ fun OfficerDrivesScreen(
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = JetBlack)
+                            CircularProgressIndicator(color = DarkCharcoal)
                         }
                     } else if (registeredStudents.isEmpty()) {
                         Box(
@@ -566,13 +597,13 @@ fun OfficerDrivesScreen(
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("No students have registered for this drive yet.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text("No students have registered for this drive yet.", style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray)
                         }
                     } else {
                         Text(
                             text = "Total Registrations: ${registeredStudents.size}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = JetBlack
+                            color = DarkCharcoal
                         )
 
                         LazyColumn(
@@ -582,7 +613,7 @@ fun OfficerDrivesScreen(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = InputBg)
+                                    colors = CardDefaults.cardColors(containerColor = DisabledSurface)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(12.dp)
@@ -595,17 +626,17 @@ fun OfficerDrivesScreen(
                                             Text(
                                                 text = student["name"].orEmpty(),
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = JetBlack
+                                                color = DarkCharcoal
                                             )
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
-                                                color = SoftYellowBg
+                                                color = ActiveDrawerYellow
                                             ) {
                                                 Text(
                                                     text = student["status"].orEmpty().ifBlank { "Registered" },
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = JetBlack
+                                                    color = DarkCharcoal
                                                 )
                                             }
                                         }
@@ -615,7 +646,7 @@ fun OfficerDrivesScreen(
                                             Text(
                                                 text = student["email"].orEmpty(),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
+                                                color = MutedSlateGray
                                             )
                                         }
 
@@ -624,7 +655,7 @@ fun OfficerDrivesScreen(
                                             Text(
                                                 text = "Roll: ${student["regNum"].orEmpty().ifBlank { "N/A" }} · Branch: ${student["branch"].orEmpty().ifBlank { "N/A" }}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary
+                                                color = MutedSlateGray
                                             )
                                         }
                                     }
@@ -637,7 +668,7 @@ fun OfficerDrivesScreen(
             confirmButton = {
                 Button(
                     onClick = { selectedDriveForRegistrations = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = JetBlack, contentColor = PureWhite)
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal, contentColor = PureWhite)
                 ) {
                     Text("Close")
                 }
@@ -649,7 +680,7 @@ fun OfficerDrivesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -662,12 +693,12 @@ fun OfficerDrivesScreen(
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold
                         ),
-                        color = JetBlack
+                        color = DarkCharcoal
                     )
                     Text(
                         text = "Submitted recruitment announcements & review status",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MutedSlateGray
                     )
                 }
             }
@@ -682,14 +713,14 @@ fun OfficerDrivesScreen(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No submitted drives. Tap '+ Post Drive' below to post a drive.", color = TextSecondary)
+                    Text("No submitted drives. Tap '+ Post Drive' below to post a drive.", color = MutedSlateGray)
                 }
             }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(opportunities) { opp ->
                     val isExpired = opp.isDeadlineExpired()
@@ -703,23 +734,23 @@ fun OfficerDrivesScreen(
                     }
 
                     val levelBg = when (secLevel) {
-                        "GREAT" -> SoftGreenBg
-                        "MEDIUM" -> SoftAmberBg
-                        "RISKY" -> SoftRoseBg
-                        else -> SoftRoseBg
+                        "GREAT" -> VerifiedBg
+                        "MEDIUM" -> RiskyBg
+                        "RISKY" -> UnverifiedBg
+                        else -> UnverifiedBg
                     }
 
                     val levelColor = when (secLevel) {
-                        "GREAT" -> SuccessGreen
-                        "MEDIUM" -> WarningAmber
-                        "RISKY" -> ErrorRed
-                        else -> ErrorRed
+                        "GREAT" -> VerifiedText
+                        "MEDIUM" -> RiskyText
+                        "RISKY" -> UnverifiedText
+                        else -> UnverifiedText
                     }
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
+                            .border(1.dp, BorderColor, RoundedCornerShape(18.dp))
                             .clickable { selectedDriveForRegistrations = opp },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = PureWhite),
@@ -728,7 +759,7 @@ fun OfficerDrivesScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -740,10 +771,10 @@ fun OfficerDrivesScreen(
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = JetBlack
+                                    color = DarkCharcoal
                                 )
 
-                                // Verification Security Level Badge
+                                // Verification Security Level Badge with exact specified color styles
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = levelBg
@@ -759,74 +790,92 @@ fun OfficerDrivesScreen(
 
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = opp.title,
+                                text = formatTitleCase(opp.title),
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = JetBlack
+                                color = DarkCharcoal
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(
-                                        onClick = { selectedDriveForRegistrations = opp }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    // Interactive Outlined Pill Button: Registrations
+                                    Surface(
+                                        modifier = Modifier.clickable { selectedDriveForRegistrations = opp },
+                                        shape = CircleShape, // 50% border radius
+                                        color = PureWhite,
+                                        border = BorderStroke(1.dp, TextCharcoal)
                                     ) {
-                                        Icon(Icons.Default.People, contentDescription = null, tint = JetBlack, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Registrations", color = JetBlack, fontWeight = FontWeight.Bold)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.People, contentDescription = null, tint = TextCharcoal, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Registrations", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = TextCharcoal)
+                                        }
                                     }
 
-                                    // AI Verification Trigger Button ("Update Status")
-                                    TextButton(
-                                        enabled = !busy,
-                                        onClick = { selectedDriveForAiVerification = opp }
+                                    // Interactive Tonal Button: Update Status
+                                    Surface(
+                                        modifier = Modifier.clickable(enabled = !busy) { selectedDriveForAiVerification = opp },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = DarkSlateButton
                                     ) {
-                                        Icon(Icons.Default.Verified, contentDescription = null, tint = JetBlack, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text("Update Status", color = JetBlack, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    if (opp.approvalStatus in listOf("DRAFT", "REJECTED") && !isExpired) {
-                                        TextButton(enabled = !busy, onClick = { onEdit(opp.id) }) { Text("Edit", color = JetBlack) }
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Verified, contentDescription = null, tint = PureWhite, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Update Status", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = PureWhite)
+                                        }
                                     }
                                 }
 
-                                // Delete Drive Button
-                                IconButton(
-                                    enabled = !busy,
-                                    onClick = { deleteTarget = opp }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete Drive",
-                                        tint = ErrorRed
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.width(16.dp)) // At least 16dp spacing before trash icon
+                                    IconButton(
+                                        enabled = !busy,
+                                        onClick = { deleteTarget = opp },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete Drive",
+                                            tint = MutedTrashGray,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "CTC: ${opp.ctc}",
+                                    text = formatCtc(opp.ctc),
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = JetBlack
+                                    color = DarkCharcoal
                                 )
                                 Text(
-                                    text = "Deadline: ${opp.deadline}",
+                                    text = formatDate(opp.deadline),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isExpired) ErrorRed else TextSecondary
+                                    color = if (isExpired) UnverifiedText else MutedSlateGray
                                 )
                             }
                         }
@@ -835,12 +884,12 @@ fun OfficerDrivesScreen(
             }
         }
 
-        // Floating Action Button for Adding / Posting Drives
+        // Floating Action Button for Adding / Posting Drives (Restyled with Dark Charcoal background)
         ExtendedFloatingActionButton(
             onClick = onNavigateToPostDrive,
             icon = { Icon(Icons.Default.Add, contentDescription = "Post Drive", tint = PureWhite) },
             text = { Text("Post Drive", fontWeight = FontWeight.Bold, color = PureWhite) },
-            containerColor = JetBlack,
+            containerColor = DarkCharcoal,
             contentColor = PureWhite,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier

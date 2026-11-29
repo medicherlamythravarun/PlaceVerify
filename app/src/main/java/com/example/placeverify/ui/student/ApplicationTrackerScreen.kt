@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.ApplicationItem
-import com.example.placeverify.ui.theme.DeepNavy
+import com.example.placeverify.ui.theme.DarkCharcoal
 import com.example.placeverify.ui.theme.SuccessGreen
 import com.example.placeverify.ui.theme.WarningAmber
 
@@ -32,7 +32,7 @@ fun ApplicationTrackerScreen(
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold
             ),
-            color = DeepNavy
+            color = DarkCharcoal
         )
         Text(
             text = "Track your recruitment pipeline & interview statuses",
@@ -57,7 +57,7 @@ fun ApplicationTrackerScreen(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(applications) { app ->
+                items(applications, key = { it.id }) { app ->
                     ApplicationCard(application = app)
                 }
             }
@@ -88,7 +88,7 @@ fun ApplicationCard(application: ApplicationItem) {
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     ),
-                    color = DeepNavy
+                    color = DarkCharcoal
                 )
 
                 // Status Badge

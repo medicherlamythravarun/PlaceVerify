@@ -61,19 +61,20 @@ fun PerspectiveDrawerLayout(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PrimaryWhite)
+            .background(DarkCharcoal)
     ) {
-        // Background Fixed Navigation Drawer Content
+        // Sleek Jet Black Background Navigation Drawer Content
         Column(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(260.dp)
                 .clipToBounds()
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Top
         ) {
-            // Drawer Top Header: Close X Button
+            // Drawer Top Header: Yellow PV Badge Far Left & Close X Button Far Right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -81,19 +82,19 @@ fun PerspectiveDrawerLayout(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = PrimaryYellow
+                    color = PrimaryAmberYellow
                 ) {
                     Text(
                         text = "PV",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = PrimaryText
+                        color = DarkCharcoal
                     )
                 }
 
                 Surface(
                     shape = CircleShape,
-                    color = DisabledSurface,
+                    color = PureWhite.copy(alpha = 0.12f),
                     modifier = Modifier
                         .size(36.dp)
                         .clickable(onClick = onClose)
@@ -102,7 +103,7 @@ fun PerspectiveDrawerLayout(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close Menu",
-                            tint = PrimaryText,
+                            tint = PureWhite,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -114,23 +115,23 @@ fun PerspectiveDrawerLayout(
             Text(
                 text = drawerHeaderTitle,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = PureWhite
             )
             Text(
                 text = drawerHeaderSubtitle,
                 style = MaterialTheme.typography.labelMedium,
-                color = SecondaryText
+                color = PureWhite.copy(alpha = 0.7f)
             )
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Drawer Navigation Menu Items (Fixed in position and alignment without scale/staggered motion)
+            // Drawer Navigation Menu Items (Selected item highlighted in PrimaryAmberYellow)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 menuItems.forEach { item ->
                     val isSelected = selectedItemId == item.id
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) SoftYellow else Color.Transparent,
+                        color = if (isSelected) PrimaryAmberYellow else Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -147,7 +148,7 @@ fun PerspectiveDrawerLayout(
                                 Icon(
                                     imageVector = item.icon,
                                     contentDescription = item.title,
-                                    tint = PrimaryText,
+                                    tint = if (isSelected) DarkCharcoal else PureWhite.copy(alpha = 0.85f),
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(14.dp))
@@ -156,20 +157,20 @@ fun PerspectiveDrawerLayout(
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
-                                    color = PrimaryText
+                                    color = if (isSelected) DarkCharcoal else PureWhite.copy(alpha = 0.85f)
                                 )
                             }
 
                             item.badge?.let { badgeText ->
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = PrimaryYellow
+                                    color = if (isSelected) DarkCharcoal else PrimaryAmberYellow
                                 ) {
                                     Text(
                                         text = badgeText,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = PrimaryText
+                                        color = if (isSelected) PureWhite else DarkCharcoal
                                     )
                                 }
                             }
@@ -180,10 +181,10 @@ fun PerspectiveDrawerLayout(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Dedicated Profile Item (Fixed in position and alignment)
+            // Dedicated Profile Item
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = DisabledSurface,
+                color = PureWhite.copy(alpha = 0.12f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
@@ -198,14 +199,14 @@ fun PerspectiveDrawerLayout(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = "My Profile",
-                        tint = PrimaryText,
+                        tint = PrimaryAmberYellow,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Text(
                         text = "My Account Profile",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryText
+                        color = PureWhite
                     )
                 }
             }
@@ -227,8 +228,8 @@ fun PerspectiveDrawerLayout(
                 )
                 .clip(RoundedCornerShape(roundedCorners)),
             shape = RoundedCornerShape(roundedCorners),
-            color = PrimaryWhite,
-            shadowElevation = if (isOpen) 10.dp else 0.dp
+            color = OffWhiteSurface,
+            shadowElevation = if (isOpen) 12.dp else 0.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 content()
@@ -238,7 +239,7 @@ fun PerspectiveDrawerLayout(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(PrimaryText.copy(alpha = (progress * 0.12f)))
+                            .background(DarkCharcoal.copy(alpha = (progress * 0.2f)))
                             .pointerInput(Unit) {
                                 detectHorizontalDragGestures { _, dragAmount ->
                                     if (dragAmount < -10f) {
