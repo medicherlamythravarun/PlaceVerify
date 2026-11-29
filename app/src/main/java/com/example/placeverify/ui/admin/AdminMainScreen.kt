@@ -46,6 +46,7 @@ sealed class AdminTab(val route: String, val title: String, val icon: ImageVecto
     object Membership : AdminTab("membership", "Membership", Icons.Default.AdminPanelSettings)
     object Registry : AdminTab("registry", "Registry", Icons.Default.Domain)
     object Misinformation : AdminTab("misinformation", "Scam Shield", Icons.Default.GppBad)
+    object Menu : AdminTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,11 +83,11 @@ fun AdminMainScreen(
         DrawerMenuItem("misinformation", "Scam Shield Reports", Icons.Default.GppBad)
     )
 
-    // Clean 3-item Bottom Navigation Bar
+    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Verifications on right)
     val bottomTabs = listOf(
+        AdminTab.Menu,
         AdminTab.Dashboard,
-        AdminTab.Verifications,
-        AdminTab.Users
+        AdminTab.Verifications
     )
 
     val repository = remember { PlaceVerifyRepository() }
@@ -153,41 +154,11 @@ fun AdminMainScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = DeepNavy.copy(alpha = 0.08f),
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clickable { isDrawerOpen = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = "Open Drawer Menu",
-                                        tint = DeepNavy,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Text(
-                                text = "PlaceVerify Admin",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = DeepNavy
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = onNavigateToProfile) {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Profile",
-                                tint = RoyalBlue
-                            )
-                        }
+                        Text(
+                            text = "PlaceVerify Admin",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = DeepNavy
+                        )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
@@ -202,7 +173,13 @@ fun AdminMainScreen(
                             icon = { Icon(tab.icon, contentDescription = tab.title) },
                             label = { Text(tab.title) },
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                if (tab == AdminTab.Menu) {
+                                    isDrawerOpen = true
+                                } else {
+                                    selectedTab = tab
+                                }
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = DeepNavy,
                                 selectedTextColor = DeepNavy,
@@ -228,6 +205,7 @@ fun AdminMainScreen(
                     is AdminTab.Membership -> com.example.placeverify.ui.auth.MembershipScreen(admin = true)
                     is AdminTab.Registry -> com.example.placeverify.ui.student.CompanyRegistryScreen(admin = true)
                     is AdminTab.Misinformation -> LoadContent(reports, { model.reports(force = true) }) { AdminMisinformationScreen(it) }
+                    is AdminTab.Menu -> Unit
                 }
             }
         }

@@ -69,6 +69,7 @@ sealed class StudentTab(val route: String, val title: String, val icon: ImageVec
     object Registrations : StudentTab("registrations", "Registrations", Icons.Default.HowToReg)
     object Company : StudentTab("company", "Company", Icons.Default.Apartment)
     object Interview : StudentTab("interview", "Interview", Icons.Default.Psychology)
+    object Menu : StudentTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,11 +111,11 @@ fun StudentMainScreen(
         DrawerMenuItem("notifications", "Notifications", Icons.Default.Notifications)
     )
 
-    // Clean 3-item Bottom Navigation Bar
+    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Drives on right)
     val bottomTabs = listOf(
+        StudentTab.Menu,
         StudentTab.Dashboard,
-        StudentTab.Home,
-        StudentTab.Applications
+        StudentTab.Home
     )
     val repository = remember { PlaceVerifyRepository() }
 
@@ -205,33 +206,11 @@ fun StudentMainScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Left Menu Drawer Button (3D Slide/Scale Trigger)
-                            Surface(
-                                shape = CircleShape,
-                                color = DeepNavy.copy(alpha = 0.08f),
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clickable { isDrawerOpen = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = "Open Drawer Menu",
-                                        tint = DeepNavy,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Text(
-                                text = "PlaceVerify",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = DeepNavy
-                            )
-                        }
+                        Text(
+                            text = "PlaceVerify",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = DeepNavy
+                        )
                     },
                     actions = {
                         IconButton(onClick = { selectedTab = StudentTab.Notifications }) {
@@ -249,14 +228,6 @@ fun StudentMainScreen(
                                 )
                             }
                         }
-                        // Profile Avatar Button in Top App Bar
-                        IconButton(onClick = onNavigateToProfile) {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Profile",
-                                tint = RoyalBlue
-                            )
-                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
@@ -271,7 +242,13 @@ fun StudentMainScreen(
                             icon = { Icon(tab.icon, contentDescription = tab.title) },
                             label = { Text(tab.title) },
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                if (tab == StudentTab.Menu) {
+                                    isDrawerOpen = true
+                                } else {
+                                    selectedTab = tab
+                                }
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = DeepNavy,
                                 selectedTextColor = DeepNavy,
@@ -314,6 +291,7 @@ fun StudentMainScreen(
                     StudentTab.Company -> CompanyRegistryScreen()
                     StudentTab.Registrations -> PlacementRegistrationsScreen()
                     StudentTab.Resume -> ResumeStudioScreen(repository)
+                    StudentTab.Menu -> Unit
                 }
             }
         }

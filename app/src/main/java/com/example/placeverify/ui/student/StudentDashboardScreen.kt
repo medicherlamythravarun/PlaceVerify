@@ -96,23 +96,6 @@ fun StudentDashboardScreen(
                             color = PureWhite.copy(alpha = 0.8f)
                         )
                     }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = PureWhite.copy(alpha = 0.15f),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onProfileClick)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile",
-                                tint = PureWhite,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -158,63 +141,6 @@ fun StudentDashboardScreen(
                 modifier = Modifier.weight(1f),
                 onClick = onNavigateToNotifications
             )
-        }
-
-        // Feature Action Hub Grid
-        Text(
-            text = "Explore Feature Tools",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = DeepNavy
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FeatureHubCard(
-                    title = "AI Interview Prep",
-                    subtitle = "Grounded practice questions & answer keys",
-                    icon = Icons.Default.Psychology,
-                    bgColor = SoftBlueBg,
-                    accentColor = RoyalBlue,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToInterview
-                )
-                FeatureHubCard(
-                    title = "Resume Studio",
-                    subtitle = "Build ATS-friendly profile resumes",
-                    icon = Icons.Default.Description,
-                    bgColor = SoftPurpleBg,
-                    accentColor = Color(0xFF7C3AED),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToResume
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FeatureHubCard(
-                    title = "Company Registry",
-                    subtitle = "Explore verified corporate partners",
-                    icon = Icons.Default.Apartment,
-                    bgColor = SoftGreenBg,
-                    accentColor = SuccessGreen,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToCompany
-                )
-                FeatureHubCard(
-                    title = "Registrations",
-                    subtitle = "View drive enrollment status",
-                    icon = Icons.Default.HowToReg,
-                    bgColor = SoftAmberBg,
-                    accentColor = Color(0xFFD97706),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToRegistrations
-                )
-            }
         }
 
         // Recent Verified Drives Section

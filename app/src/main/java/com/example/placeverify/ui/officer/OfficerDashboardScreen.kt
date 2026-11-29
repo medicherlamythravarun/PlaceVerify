@@ -85,23 +85,6 @@ fun OfficerDashboardScreen(
                             color = PureWhite.copy(alpha = 0.8f)
                         )
                     }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = PureWhite.copy(alpha = 0.15f),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onProfileClick)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile",
-                                tint = PureWhite,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -136,73 +119,6 @@ fun OfficerDashboardScreen(
                 bgColor = SoftGreenBg,
                 accentColor = SuccessGreen,
                 modifier = Modifier.weight(1f),
-                onClick = onNavigateToEligibility
-            )
-        }
-
-        // Action Hub Grid
-        Text(
-            text = "Officer Tools & Actions",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = DeepNavy
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OfficerActionCard(
-                    title = "Post Placement Drive",
-                    subtitle = "Create & submit verified drive announcement",
-                    icon = Icons.Default.AddCircle,
-                    bgColor = SoftBlueBg,
-                    accentColor = RoyalBlue,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToPostDrive
-                )
-                OfficerActionCard(
-                    title = "Manage Drives",
-                    subtitle = "Edit active drives & review status",
-                    icon = Icons.Default.Work,
-                    bgColor = SoftPurpleBg,
-                    accentColor = Color(0xFF7C3AED),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToDrives
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OfficerActionCard(
-                    title = "Student Registrations",
-                    subtitle = "Track student drive registrations",
-                    icon = Icons.Default.People,
-                    bgColor = SoftGreenBg,
-                    accentColor = SuccessGreen,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToRegistrations
-                )
-                OfficerActionCard(
-                    title = "Misinformation Reports",
-                    subtitle = "Review reported drives & scam alerts",
-                    icon = Icons.Default.Report,
-                    bgColor = SoftRoseBg,
-                    accentColor = Color(0xFFE11D48),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToReports
-                )
-            }
-
-            OfficerActionCard(
-                title = "Student Eligibility Criteria",
-                subtitle = "Set minimum CGPA, backlog thresholds & branch requirements",
-                icon = Icons.Default.School,
-                bgColor = SoftAmberBg,
-                accentColor = Color(0xFFD97706),
-                modifier = Modifier.fillMaxWidth(),
                 onClick = onNavigateToEligibility
             )
         }

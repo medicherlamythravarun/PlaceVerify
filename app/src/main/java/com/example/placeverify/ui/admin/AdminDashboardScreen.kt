@@ -114,23 +114,6 @@ fun AdminDashboardScreen(
                             color = PureWhite.copy(alpha = 0.8f)
                         )
                     }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = PureWhite.copy(alpha = 0.15f),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onProfileClick)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile",
-                                tint = PureWhite,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -154,73 +137,6 @@ fun AdminDashboardScreen(
 
         counts.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         TextButton(enabled = !counts.loading, onClick = { model.load() }) { Text("Refresh analytics") }
-
-        // Admin Tools & Features Hub
-        Text(
-            text = "Admin Management Tools",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = DeepNavy
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AdminActionCard(
-                    title = "Drive Verifications",
-                    subtitle = "Review & approve officer placement drives",
-                    icon = Icons.Default.VerifiedUser,
-                    bgColor = SoftBlueBg,
-                    accentColor = RoyalBlue,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToVerifications
-                )
-                AdminActionCard(
-                    title = "User Management",
-                    subtitle = "Manage campus student & officer accounts",
-                    icon = Icons.Default.People,
-                    bgColor = SoftPurpleBg,
-                    accentColor = Color(0xFF7C3AED),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToUsers
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AdminActionCard(
-                    title = "Membership Admin",
-                    subtitle = "Assign college IDs & officer custom claims",
-                    icon = Icons.Default.AdminPanelSettings,
-                    bgColor = SoftGreenBg,
-                    accentColor = SuccessGreen,
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToMembership
-                )
-                AdminActionCard(
-                    title = "Company Registry",
-                    subtitle = "Manage verified corporate hiring registry",
-                    icon = Icons.Default.Domain,
-                    bgColor = SoftAmberBg,
-                    accentColor = Color(0xFFD97706),
-                    modifier = Modifier.weight(1f),
-                    onClick = onNavigateToRegistry
-                )
-            }
-
-            AdminActionCard(
-                title = "Scam Shield Reports",
-                subtitle = "Investigate student misinformation flags & audit recruitment safety",
-                icon = Icons.Default.GppBad,
-                bgColor = SoftRoseBg,
-                accentColor = Color(0xFFE11D48),
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onNavigateToMisinformation
-            )
-        }
 
         // System Health Section
         Text(

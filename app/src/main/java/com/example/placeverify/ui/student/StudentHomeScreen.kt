@@ -82,23 +82,6 @@ fun StudentHomeScreen(
                     color = TextSecondary
                 )
             }
-
-            Surface(
-                shape = CircleShape,
-                color = DeepNavy.copy(alpha = 0.1f),
-                modifier = Modifier
-                    .size(42.dp)
-                    .clickable(onClick = onProfileClick)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Profile",
-                        tint = DeepNavy,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

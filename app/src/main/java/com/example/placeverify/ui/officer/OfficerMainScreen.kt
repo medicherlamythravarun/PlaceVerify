@@ -46,6 +46,7 @@ sealed class OfficerTab(val route: String, val title: String, val icon: ImageVec
     object Registrations : OfficerTab("registrations", "Registrations", Icons.Default.People)
     object Reports : OfficerTab("reports", "Reports", Icons.Default.Report)
     object Eligibility : OfficerTab("eligibility", "Students", Icons.Default.School)
+    object Menu : OfficerTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,11 +84,11 @@ fun OfficerMainScreen(
         DrawerMenuItem("eligibility", "Student Eligibility", Icons.Default.School)
     )
 
-    // Clean 3-item Bottom Navigation Bar
+    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Drives on right)
     val bottomTabs = listOf(
+        OfficerTab.Menu,
         OfficerTab.Dashboard,
-        OfficerTab.Drives,
-        OfficerTab.Post
+        OfficerTab.Drives
     )
 
     val repository = remember { PlaceVerifyRepository() }
@@ -157,41 +158,11 @@ fun OfficerMainScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = DeepNavy.copy(alpha = 0.08f),
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clickable { isDrawerOpen = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = "Open Drawer Menu",
-                                        tint = DeepNavy,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Text(
-                                text = "PlaceVerify Officer",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = DeepNavy
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = onNavigateToProfile) {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Profile",
-                                tint = RoyalBlue
-                            )
-                        }
+                        Text(
+                            text = "PlaceVerify Officer",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = DeepNavy
+                        )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
@@ -207,8 +178,12 @@ fun OfficerMainScreen(
                             label = { Text(tab.title) },
                             selected = selectedTab == tab,
                             onClick = {
-                                if (tab == OfficerTab.Post) editingDraftId = null
-                                selectedTab = tab
+                                if (tab == OfficerTab.Menu) {
+                                    isDrawerOpen = true
+                                } else {
+                                    if (tab == OfficerTab.Post) editingDraftId = null
+                                    selectedTab = tab
+                                }
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = DeepNavy,
@@ -232,11 +207,12 @@ fun OfficerMainScreen(
                         onNavigateToEligibility = { selectedTab = OfficerTab.Eligibility },
                         onProfileClick = onNavigateToProfile
                     )
-                    is OfficerTab.Drives -> LoadContent(opportunities, { model.opportunities(student = false, force = true) }) { OfficerDrivesScreen(it, onNavigateToProfile, onEdit = { id -> editingDraftId = id; selectedTab = OfficerTab.Post }, onRefresh = { model.opportunities(student = false, force = true) }) }
+                    is OfficerTab.Drives -> LoadContent(opportunities, { model.opportunities(student = false, force = true) }) { OfficerDrivesScreen(it, onNavigateToProfile, onEdit = { id -> editingDraftId = id; selectedTab = OfficerTab.Post }, onRefresh = { model.opportunities(student = false, force = true) }, onNavigateToPostDrive = { editingDraftId = null; selectedTab = OfficerTab.Post }) }
                     is OfficerTab.Registrations -> com.example.placeverify.ui.student.PlacementRegistrationsScreen(staff = true)
                     is OfficerTab.Post -> key(editingDraftId) { CreateAnnouncementScreen(draftId = editingDraftId, onPostSuccess = { editingDraftId = null; model.opportunities(student = false, force = true); selectedTab = OfficerTab.Drives }) }
                     is OfficerTab.Reports -> LoadContent(reports, { model.reports(force = true) }) { OfficerReportsScreen(it) }
                     is OfficerTab.Eligibility -> StudentEligibilityScreen()
+                    is OfficerTab.Menu -> Unit
                 }
             }
         }

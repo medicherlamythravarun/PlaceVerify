@@ -68,29 +68,12 @@ fun PerspectiveDrawerLayout(
                 .padding(horizontal = 20.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.Top
         ) {
-            // Drawer Top Header: Profile Avatar (Left) & Close X Button (Right)
+            // Drawer Top Header: Close X Button (Right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = PureWhite.copy(alpha = 0.15f),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable { onClose(); onProfileClick() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Profile",
-                            tint = PureWhite,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
                 Surface(
                     shape = CircleShape,
                     color = PureWhite.copy(alpha = 0.12f),
@@ -175,6 +158,40 @@ fun PerspectiveDrawerLayout(
                             }
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Dedicated Profile Item at the bottom vertically in the drawer menu
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = PureWhite.copy(alpha = 0.15f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onClose()
+                        onProfileClick()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = "Profile",
+                        tint = PureWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = "My Profile",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = PureWhite
+                    )
                 }
             }
         }

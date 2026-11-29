@@ -97,5 +97,21 @@ fun PlacementOpportunity.isLegallyVerified() = legalVerificationStatus == "VERIF
 fun PlacementOpportunity.isRiskFlagged() = recruitmentRiskStatus == "FLAGGED"
 fun PlacementOpportunity.hasHighCompensation() = (annualCompensationInr ?: 0.0) >= 2_000_000.0
 
+fun PlacementOpportunity.isDeadlineExpired(): Boolean {
+    if (deadline.isBlank()) return false
+    return try {
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        val deadlineDate = sdf.parse(deadline.trim())
+        val todayStr = sdf.format(java.util.Date())
+        val todayDate = sdf.parse(todayStr)
+        deadlineDate != null && deadlineDate.before(todayDate)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+fun PlacementOpportunity.isClosed(): Boolean = approvalStatus == "CLOSED" || isDeadlineExpired()
+
 fun PlacementOpportunity.matchesSearch(query: String): Boolean =
     title.contains(query, ignoreCase = true) || companyName.contains(query, ignoreCase = true) || location.contains(query, ignoreCase = true)

@@ -3,7 +3,6 @@ package com.example.placeverify.ui.student
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,22 +15,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.ApplicationItem
+import com.example.placeverify.data.PlacementOpportunity
+import com.example.placeverify.data.isDeadlineExpired
 import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.example.placeverify.ui.theme.DeepNavy
+import com.example.placeverify.ui.theme.ErrorRed
+import com.example.placeverify.ui.theme.SoftGreenBg
+import com.example.placeverify.ui.theme.SuccessGreen
+import com.example.placeverify.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.SuccessGreen
-import com.example.placeverify.ui.theme.WarningAmber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,10 +57,12 @@ fun OpportunityDetailScreen(
     var evidenceText by remember(opportunityId) { mutableStateOf("") }
     var eligibilityResult by remember(opportunityId) { mutableStateOf("") }
     var registrationStatus by remember(opportunityId) { mutableStateOf<String?>(null) }
+    var registrationId by remember(opportunityId) { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var loaded by remember(opportunityId) { mutableStateOf(false) }
     var retryLoad by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showDeregisterDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
         onBack()
@@ -71,13 +74,77 @@ fun OpportunityDetailScreen(
             isSaved = opportunityId in repository.savedPlacementIds()
             applied = repository.getApplications().any { it.opportunityId == opportunityId }
             val uid = repository.getCurrentUserId() ?: throw IllegalStateException("Please sign in.")
-            val registrations = repository.database().collection("placementRegistrations")
-                .whereEqualTo("collegeId", repository.collegeId()).whereEqualTo("userId", uid).whereEqualTo("driveId", opportunityId)
-                .limit(1).get(com.google.firebase.firestore.Source.SERVER).await()
-            registrationStatus = registrations.documents.firstOrNull()?.getString("status")
+            
+            var regDocs = repository.database().collection("placementRegistrations")
+                .whereEqualTo("userId", uid)
+                .whereEqualTo("placementDriveId", opportunityId)
+                .limit(1).get(com.google.firebase.firestore.Source.SERVER).await().documents
+
+            if (regDocs.isEmpty()) {
+                regDocs = repository.database().collection("placementRegistrations")
+                    .whereEqualTo("userId", uid)
+                    .whereEqualTo("driveId", opportunityId)
+                    .limit(1).get(com.google.firebase.firestore.Source.SERVER).await().documents
+            }
+
+            if (regDocs.isNotEmpty()) {
+                val doc = regDocs.first()
+                registrationId = doc.id
+                registrationStatus = doc.getString("status")
+            } else {
+                registrationId = null
+                registrationStatus = null
+            }
+
             loaded = true
             error = null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
+    }
+
+    val isRegistered = registrationStatus != null && registrationStatus != "Withdrawn"
+    val isExpired = opportunity.isDeadlineExpired()
+
+    // Deregister Confirmation Dialog
+    if (showDeregisterDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeregisterDialog = false },
+            title = { Text("Deregister from Drive?") },
+            text = { Text("Are you sure you want to deregister from ${opportunity.companyName}? You can register again anytime before the deadline.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeregisterDialog = false
+                        scope.launch {
+                            busy = true
+                            error = null
+                            try {
+                                if (registrationId != null) {
+                                    com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+                                        .getHttpsCallable("withdrawPlacementRegistration")
+                                        .call(mapOf("registrationId" to registrationId)).await()
+                                }
+                                registrationStatus = "Withdrawn"
+                                applied = false
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = com.example.placeverify.ui.safeError(e).message
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text("Deregister", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showDeregisterDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -113,43 +180,120 @@ fun OpportunityDetailScreen(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 8.dp
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                busy = true; error = null
-                                try {
-                                    val uid = repository.getCurrentUserId() ?: throw IllegalStateException("Please sign in.")
-                                    repository.addApplication(ApplicationItem(id = "${uid}_${opportunity.id}", opportunityId = opportunity.id,
-                                        opportunityTitle = opportunity.title, companyName = opportunity.companyName,
-                                        appliedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()), ctc = opportunity.ctc))
-                                    applied = true
-                                    onApply(opportunity.id)
-                                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
-                                finally { busy = false }
+                    if (isRegistered) {
+                        // Registered State Banner + Deregister Option
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SoftGreenBg,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = SuccessGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Registered for this drive ✓",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = SuccessGreen
+                                    )
+                                }
                             }
-                        },
-                        enabled = loaded && !applied && !busy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = DeepNavy,
-                            disabledContainerColor = SuccessGreen
-                        )
-                    ) {
-                        Text(
-                            text = if (applied) "Application Submitted Successfully ✓" else "Record an application",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color.White
-                        )
+
+                            if (!isExpired) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                OutlinedButton(
+                                    onClick = { showDeregisterDialog = true },
+                                    enabled = loaded && !busy,
+                                    modifier = Modifier.height(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)
+                                ) {
+                                    Text("Deregister", fontWeight = FontWeight.Bold, color = ErrorRed)
+                                }
+                            }
+                        }
+                    } else {
+                        // Not Registered / Withdrawn -> Register Button
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    try {
+                                        com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+                                            .getHttpsCallable("registerForPlacement")
+                                            .call(mapOf("driveId" to opportunity.id)).await()
+
+                                        val uid = repository.getCurrentUserId()
+                                        if (uid != null) {
+                                            repository.addApplication(
+                                                ApplicationItem(
+                                                    id = "${uid}_${opportunity.id}",
+                                                    opportunityId = opportunity.id,
+                                                    opportunityTitle = opportunity.title,
+                                                    companyName = opportunity.companyName,
+                                                    appliedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+                                                    ctc = opportunity.ctc
+                                                )
+                                            )
+                                        }
+                                        registrationStatus = "Registered"
+                                        applied = true
+                                        onApply(opportunity.id)
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
+                                        error = when (e.code) {
+                                            com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Already registered. Refresh to view your status."
+                                            com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION -> "Registration unavailable: check deadline and eligibility."
+                                            else -> com.example.placeverify.ui.safeError(e).message
+                                        }
+                                    } catch (e: Exception) {
+                                        error = com.example.placeverify.ui.safeError(e).message
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = loaded && !busy && !isExpired,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy)
+                        ) {
+                            if (busy) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+                            } else {
+                                Text(
+                                    text = when {
+                                        isExpired -> "Registration Closed (Deadline Passed)"
+                                        registrationStatus == "Withdrawn" -> "Register again for this drive"
+                                        else -> "Register for this drive"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -235,11 +379,11 @@ fun OpportunityDetailScreen(
                             val result=functions.getHttpsCallable("getPlacementCompanyEvidence").call(mapOf("driveId" to opportunity.id)).await().getData() as Map<*, *>
                             val submission=result["submission"] as? Map<*, *>; val latest=result["latest"] as? Map<*, *>; val history=result["history"] as? List<*> ?: emptyList<Any>()
                             evidenceText="Submission: ${submission?.get("registrationStatus") ?: "Unavailable"}, retrieved ${submission?.get("retrievedAt") ?: "Unavailable"}. Latest: ${latest?.get("registrationStatus") ?: "Unavailable"}, retrieved ${latest?.get("retrievedAt") ?: "Unavailable"}, dataset updated ${latest?.get("resourceUpdatedAt") ?: "Unavailable"}. ${result["state"]}. ${if(result["changed"] == true) "Status or name changed since submission." else ""} History entries: ${history.size}. Source: data.gov.in MCA.\n" + history.mapNotNull { it as? Map<*, *> }.joinToString("\n") { row -> "Status: ${row["registrationStatus"] ?: "Unavailable"}; retrieved: ${row["retrievedAt"] ?: "Unavailable"}; dataset updated: ${row["resourceUpdatedAt"] ?: "Unavailable"}; source: ${row["source"] ?: "data.gov.in MCA"}" } + ""
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error=com.example.placeverify.ui.safeError(e).message } finally { busy=false }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } finally { busy=false }
                     } }) { Text("View company evidence and history") }
                     TextButton(enabled=!busy,onClick={ scope.launch { busy=true; error=null
                         try { com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("searchCompanyRegistry").call(mapOf("mode" to "identifier", "query" to opportunity.registryRecordId, "force" to true)).await(); evidenceText="Re-check requested. Select View company evidence to see the latest stored result." }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error=com.example.placeverify.ui.safeError(e).message } finally { busy=false }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } finally { busy=false }
                     } }) { Text("Re-verify company") }
                     if (evidenceText.isNotBlank()) Text(evidenceText)
                 }
@@ -270,23 +414,7 @@ fun OpportunityDetailScreen(
                 }
             }) { Text("Check eligibility") }
             if (eligibilityResult.isNotBlank()) Text(eligibilityResult)
-            Button(enabled = loaded && !busy && (registrationStatus == null || registrationStatus == "Withdrawn"), onClick = {
-                scope.launch {
-                    busy = true; error = null
-                    try {
-                        com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("registerForPlacement").call(mapOf("driveId" to opportunity.id)).await()
-                        registrationStatus = "Registered"
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
-                        error = when (e.code) {
-                            com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Already registered. Refresh to see your status."
-                            com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION -> "Registration is unavailable: check the deadline and eligibility requirements."
-                            else -> com.example.placeverify.ui.safeError(e).message
-                        }
-                    } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
-                    finally { busy = false }
-                }
-            }) { Text(if (registrationStatus == "Withdrawn") "Register again" else "Register with college") }
+            
             Spacer(modifier = Modifier.height(20.dp))
 
             // Key Details Grid
