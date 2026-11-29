@@ -33,11 +33,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
+import com.example.placeverify.ui.components.NavigationTabItem
+import com.example.placeverify.ui.components.PVFloatingNavigationBar
 import com.example.placeverify.ui.components.PerspectiveDrawerLayout
 import com.example.placeverify.ui.student.findActivity
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.ErrorRed
-import com.example.placeverify.ui.theme.RoyalBlue
+import com.example.placeverify.ui.theme.*
 
 sealed class AdminTab(val route: String, val title: String, val icon: ImageVector) {
     object Dashboard : AdminTab("dashboard", "Dashboard", Icons.Default.GridView)
@@ -60,10 +60,6 @@ fun AdminMainScreen(
     var isDrawerOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
 
-    // Intercept Back button inside AdminMainScreen:
-    // 1. If drawer is open -> close drawer
-    // 2. If not on Dashboard -> return to Dashboard
-    // 3. If on Dashboard -> show exit confirmation dialog
     BackHandler(enabled = true) {
         if (isDrawerOpen) {
             isDrawerOpen = false
@@ -83,7 +79,6 @@ fun AdminMainScreen(
         DrawerMenuItem("misinformation", "Scam Shield Reports", Icons.Default.GppBad)
     )
 
-    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Verifications on right)
     val bottomTabs = listOf(
         AdminTab.Menu,
         AdminTab.Dashboard,
@@ -151,43 +146,46 @@ fun AdminMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
+            containerColor = PrimaryAmberYellow,
             topBar = {
                 TopAppBar(
                     title = {
                         Text(
                             text = "PlaceVerify Admin",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DeepNavy
+                            color = DarkCharcoal
                         )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    navigationIcon = {
+                        IconButton(onClick = { isDrawerOpen = true }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = PrimaryAmberYellow,
+                        titleContentColor = DarkCharcoal,
+                        navigationIconContentColor = DarkCharcoal
+                    )
                 )
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = DeepNavy
-                ) {
-                    bottomTabs.forEach { tab ->
-                        NavigationBarItem(
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title) },
-                            selected = selectedTab == tab,
-                            onClick = {
-                                if (tab == AdminTab.Menu) {
-                                    isDrawerOpen = true
-                                } else {
-                                    selectedTab = tab
-                                }
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DeepNavy,
-                                selectedTextColor = DeepNavy,
-                                indicatorColor = DeepNavy.copy(alpha = 0.12f)
-                            )
+                PVFloatingNavigationBar(
+                    items = bottomTabs.map { tab ->
+                        NavigationTabItem(
+                            tab = tab,
+                            title = tab.title,
+                            icon = tab.icon
                         )
+                    },
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        if (tab == AdminTab.Menu) {
+                            isDrawerOpen = true
+                        } else {
+                            selectedTab = tab
+                        }
                     }
-                }
+                )
             }
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {

@@ -3,6 +3,7 @@ package com.example.placeverify.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.getSecurityLevel
 import com.example.placeverify.data.isDeadlineExpired
@@ -201,7 +204,7 @@ fun PVTopAppBar(
             }
         },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = OffWhiteSurface)
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryAmberYellow)
     )
 }
 
@@ -464,4 +467,95 @@ fun PVConfirmationDialog(
             }
         }
     )
+}
+
+data class NavigationTabItem<T>(
+    val tab: T,
+    val title: String,
+    val icon: ImageVector,
+    val badgeCount: Int = 0
+)
+
+@Composable
+fun <T> PVFloatingNavigationBar(
+    items: List<NavigationTabItem<T>>,
+    selectedTab: T,
+    onTabSelected: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = PureWhite,
+            shadowElevation = 12.dp,
+            tonalElevation = 0.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val isSelected = selectedTab == item.tab
+                    val activeColor = Color(0xFFEA580C)
+                    val inactiveColor = Color(0xFF6B7280)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onTabSelected(item.tab) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.title,
+                                tint = if (isSelected) activeColor else inactiveColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (item.badgeCount > 0) {
+                                Surface(
+                                    modifier = Modifier.offset(x = 6.dp, y = (-4).dp),
+                                    shape = CircleShape,
+                                    color = UnverifiedText
+                                ) {
+                                    Text(
+                                        text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = PureWhite
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp
+                            ),
+                            color = if (isSelected) activeColor else inactiveColor
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

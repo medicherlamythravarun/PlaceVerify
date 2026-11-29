@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 // PlaceVerify Production Design System Palette (Yellow, Black & White)
 // ==============================================================================
 
-// Brand Yellow Accents (High-impact CTAs, Active Indicators, Badge Focus)
+// Brand Yellow Accents (High-impact CTAs, Screen Canvas Background, Active Indicators, Badge Focus)
 val PrimaryAmberYellow = Color(0xFFFACC15) // Premium Vibrant Amber Gold (#FACC15)
 val ActivePillYellow = Color(0xFFEAB308)    // Active Bottom Bar / Navigation Pill (#EAB308)
 val ActiveDrawerYellow = Color(0xFFFACC15)  // Selected Drawer Highlight (#FACC15)
@@ -19,9 +19,9 @@ val MutedSlateGray = Color(0xFF475569)     // Secondary Body Text (#475569)
 val MutedTrashGray = Color(0xFF94A3B8)     // Caption & Muted Icons (#94A3B8)
 val DarkSlateButton = Color(0xFF1E293B)    // Dark Slate Secondary Action Container (#1E293B)
 
-// Light Neutrals (Clean Slate Canvas & Crisp Surfaces)
-val OffWhiteSurface = Color(0xFFF8FAFC)    // Clean Screen Canvas (#F8FAFC)
-val PureWhite = Color(0xFFFFFFFF)          // Cards & Sheet Surfaces (#FFFFFF)
+// Screen Canvas Background & Crisp Card Surfaces
+val OffWhiteSurface = PrimaryAmberYellow    // Screen Canvas Background (#FACC15)
+val PureWhite = Color(0xFFFFFFFF)          // Cards, Floating Bar & Input Surfaces (#FFFFFF)
 val BorderColor = Color(0xFFE2E8F0)        // Subtle Crisp Border (#E2E8F0)
 val DisabledSurface = Color(0xFFF1F5F9)    // Neutral Disabled & Surface Variant (#F1F5F9)
 

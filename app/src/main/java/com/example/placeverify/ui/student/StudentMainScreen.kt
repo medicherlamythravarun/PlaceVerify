@@ -43,6 +43,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
+import com.example.placeverify.ui.components.NavigationTabItem
+import com.example.placeverify.ui.components.PVFloatingNavigationBar
 import com.example.placeverify.ui.components.PerspectiveDrawerLayout
 import com.example.placeverify.ui.theme.*
 
@@ -83,10 +85,6 @@ fun StudentMainScreen(
     var isDrawerOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
 
-    // Intercept Back button inside StudentMainScreen:
-    // 1. If drawer is open -> close drawer
-    // 2. If not on Dashboard -> return to Dashboard
-    // 3. If on Dashboard -> show exit confirmation dialog
     BackHandler(enabled = true) {
         if (isDrawerOpen) {
             isDrawerOpen = false
@@ -109,11 +107,13 @@ fun StudentMainScreen(
         DrawerMenuItem("notifications", "Notifications", Icons.Default.Notifications)
     )
 
-    // Clean 3-item Bottom Navigation Bar (Menu on left, Dashboard in center, Drives on right)
+    // Floating pill bottom navigation tabs matching the reference UI layout
     val bottomTabs = listOf(
-        StudentTab.Menu,
         StudentTab.Dashboard,
-        StudentTab.Home
+        StudentTab.Home,
+        StudentTab.Applications,
+        StudentTab.Saved,
+        StudentTab.Notifications
     )
     val repository = remember { PlaceVerifyRepository() }
 
@@ -201,18 +201,19 @@ fun StudentMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
+            containerColor = PrimaryAmberYellow,
             topBar = {
                 TopAppBar(
                     title = {
                         Text(
                             text = "PlaceVerify",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText
+                            color = DarkCharcoal
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = { isDrawerOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
                         }
                     },
                     actions = {
@@ -227,42 +228,35 @@ fun StudentMainScreen(
                                 Icon(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "Alerts",
-                                    tint = PrimaryText
+                                    tint = DarkCharcoal
                                 )
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryYellow)
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = PrimaryAmberYellow,
+                        titleContentColor = DarkCharcoal,
+                        navigationIconContentColor = DarkCharcoal,
+                        actionIconContentColor = DarkCharcoal
+                    )
                 )
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = PrimaryWhite,
-                    contentColor = PrimaryText
-                ) {
-                    bottomTabs.forEach { tab ->
-                        NavigationBarItem(
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title) },
-                            selected = selectedTab == tab,
-                            onClick = {
-                                if (tab == StudentTab.Menu) {
-                                    isDrawerOpen = true
-                                } else {
-                                    selectedTab = tab
-                                }
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PrimaryText,
-                                selectedTextColor = PrimaryText,
-                                unselectedIconColor = SecondaryText,
-                                unselectedTextColor = SecondaryText,
-                                indicatorColor = PrimaryYellow
-                            )
+                PVFloatingNavigationBar(
+                    items = bottomTabs.map { tab ->
+                        NavigationTabItem(
+                            tab = tab,
+                            title = tab.title,
+                            icon = tab.icon,
+                            badgeCount = if (tab == StudentTab.Notifications) currentNotifList.count { !it.isRead } else 0
                         )
+                    },
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        selectedTab = tab
                     }
-                }
-            },
+                )
+            }
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (selectedTab) {

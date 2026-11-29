@@ -28,6 +28,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
+import com.example.placeverify.ui.components.NavigationTabItem
+import com.example.placeverify.ui.components.PVFloatingNavigationBar
 import com.example.placeverify.ui.components.PerspectiveDrawerLayout
 import com.example.placeverify.ui.student.findActivity
 import com.example.placeverify.ui.theme.*
@@ -53,10 +55,6 @@ fun OfficerMainScreen(
     var isDrawerOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
 
-    // Intercept Back button inside OfficerMainScreen:
-    // 1. If drawer is open -> close drawer
-    // 2. If not on Dashboard -> return to Dashboard
-    // 3. If on Dashboard -> show exit confirmation dialog
     BackHandler(enabled = true) {
         if (isDrawerOpen) {
             isDrawerOpen = false
@@ -76,7 +74,6 @@ fun OfficerMainScreen(
         DrawerMenuItem("eligibility", "Student Eligibility", Icons.Default.School)
     )
 
-    // Clean Bottom Navigation Bar without redundant "Menu" tab (Dashboard, Drives, Registrations)
     val bottomTabs = listOf(
         OfficerTab.Dashboard,
         OfficerTab.Drives,
@@ -151,6 +148,7 @@ fun OfficerMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
+            containerColor = PrimaryAmberYellow,
             topBar = {
                 TopAppBar(
                     title = {
@@ -165,35 +163,28 @@ fun OfficerMainScreen(
                             Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryAmberYellow)
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = PrimaryAmberYellow,
+                        titleContentColor = DarkCharcoal,
+                        navigationIconContentColor = DarkCharcoal
+                    )
                 )
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = PureWhite,
-                    contentColor = DarkCharcoal,
-                    tonalElevation = 4.dp
-                ) {
-                    bottomTabs.forEach { tab ->
-                        val isSelected = selectedTab == tab
-                        NavigationBarItem(
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                            selected = isSelected,
-                            onClick = {
-                                if (tab == OfficerTab.Post) editingDraftId = null
-                                selectedTab = tab
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DarkCharcoal,
-                                selectedTextColor = DarkCharcoal,
-                                unselectedIconColor = MutedSlateGray,
-                                unselectedTextColor = MutedSlateGray,
-                                indicatorColor = ActivePillYellow
-                            )
+                PVFloatingNavigationBar(
+                    items = bottomTabs.map { tab ->
+                        NavigationTabItem(
+                            tab = tab,
+                            title = tab.title,
+                            icon = tab.icon
                         )
+                    },
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        if (tab == OfficerTab.Post) editingDraftId = null
+                        selectedTab = tab
                     }
-                }
+                )
             }
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {

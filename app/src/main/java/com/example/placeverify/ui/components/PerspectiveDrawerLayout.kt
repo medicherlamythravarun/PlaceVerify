@@ -63,7 +63,7 @@ fun PerspectiveDrawerLayout(
             .fillMaxSize()
             .background(DarkCharcoal)
     ) {
-        // Sleek Jet Black Background Navigation Drawer Content
+        // Dark Charcoal Navigation Drawer Menu Content
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -74,7 +74,7 @@ fun PerspectiveDrawerLayout(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Top
         ) {
-            // Drawer Top Header: Yellow PV Badge Far Left & Close X Button Far Right
+            // Drawer Top Header: Yellow PV Badge Far Left & Close Button Far Right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -212,7 +212,7 @@ fun PerspectiveDrawerLayout(
             }
         }
 
-        // Main Foreground Perspective Panel (Shifts & scales into right-side peek strip)
+        // Main Foreground Perspective Screen Panel (PrimaryAmberYellow Canvas Background)
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -228,7 +228,7 @@ fun PerspectiveDrawerLayout(
                 )
                 .clip(RoundedCornerShape(roundedCorners)),
             shape = RoundedCornerShape(roundedCorners),
-            color = OffWhiteSurface,
+            color = PrimaryAmberYellow,
             shadowElevation = if (isOpen) 12.dp else 0.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
