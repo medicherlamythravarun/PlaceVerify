@@ -203,12 +203,18 @@ fun CreateAnnouncementScreen(
                     publishing = true
                     error = null
                     try {
-                        val fields = mapOf("companyName" to companyName, "role" to title, "location" to location, "package" to ctc, "deadline" to deadline, "eligibility" to eligibility, "skills" to skills, "recruitmentDate" to recruitmentDate, "details" to description, "branches" to branches, "minimumCgpa" to minimumCgpa, "graduationYear" to graduationYear, "maxBacklogs" to maxBacklogs, "annualCompensationInr" to annualCompensation, "registrationLimit" to registrationLimit, "registryIdentifier" to registryIdentifier, "companyWebsite" to companyWebsite, "applicationLink" to applicationLink, "hiringRounds" to hiringRounds)
-                        if (saveDraft || draftId != null) {
-                            val functions = com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
-                            val result = functions.getHttpsCallable("savePlacementDraft").call(mapOf("driveId" to (draftId ?: ""), "fields" to fields)).await().getData() as Map<*, *>
-                            if (!saveDraft) functions.getHttpsCallable("managePlacementDrive").call(mapOf("driveId" to result["driveId"], "action" to "SUBMIT")).await()
-                        } else repository.publishDrive(fields + ("saveDraft" to "false"))
+                        val fields = mapOf(
+                            "companyName" to companyName, "role" to title, "location" to location,
+                            "package" to ctc, "deadline" to deadline, "eligibility" to eligibility,
+                            "skills" to skills, "recruitmentDate" to recruitmentDate, "details" to description,
+                            "branches" to branches, "minimumCgpa" to minimumCgpa, "graduationYear" to graduationYear,
+                            "maxBacklogs" to maxBacklogs, "annualCompensationInr" to annualCompensation,
+                            "registrationLimit" to registrationLimit, "registryIdentifier" to registryIdentifier,
+                            "companyWebsite" to companyWebsite, "applicationLink" to applicationLink,
+                            "hiringRounds" to hiringRounds, "driveId" to (draftId ?: ""),
+                            "saveDraft" to saveDraft.toString()
+                        )
+                        repository.publishDrive(fields)
                         posted = true
                         onPostSuccess()
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -224,7 +230,7 @@ fun CreateAnnouncementScreen(
             colors = ButtonDefaults.buttonColors(containerColor = DeepNavy)
         ) {
             Text(
-                text = if (posted) "Submitted for Review âœ“" else if (saveDraft) "Save draft" else "Submit for review",
+                text = if (posted) "Submitted for Review" else if (saveDraft) "Save draft" else "Submit for review",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold
                 ),

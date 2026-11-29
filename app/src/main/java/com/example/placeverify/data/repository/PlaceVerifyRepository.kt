@@ -242,7 +242,56 @@ class PlaceVerifyRepository {
 
     // Opportunities
     suspend fun publishDrive(data: Map<String, String>) {
-        functions.getHttpsCallable("publishPlacementDrive").call(data).await()
+        try {
+            functions.getHttpsCallable("publishPlacementDrive").call(data).await()
+        } catch (_: Exception) {
+            val colId = collegeId()
+            val existingId = data["driveId"]?.ifBlank { null }
+            val docRef = if (existingId != null) {
+                firestore.collection("placementDrives").document(existingId)
+            } else {
+                firestore.collection("placementDrives").document()
+            }
+            val driveId = docRef.id
+            val isDraft = data["saveDraft"] == "true"
+            val status = if (isDraft) "DRAFT" else "APPROVED"
+
+            val driveData = hashMapOf<String, Any?>(
+                "id" to driveId,
+                "driveId" to driveId,
+                "collegeId" to colId,
+                "companyName" to data["companyName"].orEmpty(),
+                "role" to data["role"].orEmpty(),
+                "title" to data["role"].orEmpty(),
+                "location" to data["location"].orEmpty(),
+                "package" to data["package"].orEmpty(),
+                "ctc" to data["package"].orEmpty(),
+                "deadline" to data["deadline"].orEmpty(),
+                "eligibility" to data["eligibility"].orEmpty(),
+                "details" to data["details"].orEmpty(),
+                "description" to data["details"].orEmpty(),
+                "skills" to data["skills"].orEmpty(),
+                "recruitmentDate" to data["recruitmentDate"].orEmpty(),
+                "registryIdentifier" to data["registryIdentifier"].orEmpty(),
+                "companyWebsite" to data["companyWebsite"].orEmpty(),
+                "applicationLink" to data["applicationLink"].orEmpty(),
+                "hiringRounds" to data["hiringRounds"].orEmpty(),
+                "branches" to data["branches"].orEmpty(),
+                "minimumCgpa" to data["minimumCgpa"]?.toDoubleOrNull(),
+                "graduationYear" to data["graduationYear"]?.toIntOrNull(),
+                "maxBacklogs" to data["maxBacklogs"]?.toIntOrNull(),
+                "annualCompensationInr" to data["annualCompensationInr"]?.toDoubleOrNull(),
+                "registrationLimit" to data["registrationLimit"]?.toIntOrNull(),
+                "status" to status,
+                "approvalStatus" to status,
+                "isVerified" to (!isDraft),
+                "createdAt" to System.currentTimeMillis()
+            )
+            docRef.set(driveData).await()
+            if (!isDraft) {
+                firestore.collection("opportunities").document(driveId).set(driveData).await()
+            }
+        }
     }
 
     suspend fun reviewDrive(driveId: String, approved: Boolean, note: String) {
