@@ -22,12 +22,9 @@ import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.ApplicationItem
 import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.isDeadlineExpired
+import com.example.placeverify.data.isLegallyVerified
 import com.example.placeverify.data.repository.PlaceVerifyRepository
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.ErrorRed
-import com.example.placeverify.ui.theme.SoftGreenBg
-import com.example.placeverify.ui.theme.SuccessGreen
-import com.example.placeverify.ui.theme.WarningAmber
+import com.example.placeverify.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -63,6 +60,7 @@ fun OpportunityDetailScreen(
     var retryLoad by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeregisterDialog by remember { mutableStateOf(false) }
+    var showUnverifiedWarningDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
         onBack()
@@ -103,6 +101,81 @@ fun OpportunityDetailScreen(
 
     val isRegistered = registrationStatus != null && registrationStatus != "Withdrawn"
     val isExpired = opportunity.isDeadlineExpired()
+    val isVerifiedDrive = opportunity.isLegallyVerified() || opportunity.isVerified
+
+    fun executeRegistration() {
+        scope.launch {
+            busy = true
+            error = null
+            try {
+                com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+                    .getHttpsCallable("registerForPlacement")
+                    .call(mapOf("driveId" to opportunity.id)).await()
+
+                val uid = repository.getCurrentUserId()
+                if (uid != null) {
+                    repository.addApplication(
+                        ApplicationItem(
+                            id = "${uid}_${opportunity.id}",
+                            opportunityId = opportunity.id,
+                            opportunityTitle = opportunity.title,
+                            companyName = opportunity.companyName,
+                            appliedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+                            ctc = opportunity.ctc
+                        )
+                    )
+                }
+                registrationStatus = "Registered"
+                applied = true
+                onApply(opportunity.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
+                error = when (e.code) {
+                    com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Already registered. Refresh to view your status."
+                    com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION -> "Registration unavailable: check deadline and eligibility."
+                    else -> com.example.placeverify.ui.safeError(e).message
+                }
+            } catch (e: Exception) {
+                error = com.example.placeverify.ui.safeError(e).message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    // Unverified Drive Registration Warning Dialog
+    if (showUnverifiedWarningDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnverifiedWarningDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Unverified Drive Warning", fontWeight = FontWeight.Bold, color = DeepNavy)
+                }
+            },
+            text = {
+                Text("This placement drive is unverified by official company registry records. Please verify details independently before sharing sensitive documents.\n\nDo you still wish to register for this drive?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnverifiedWarningDialog = false
+                        executeRegistration()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeepNavy)
+                ) {
+                    Text("Proceed & Register", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showUnverifiedWarningDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     // Deregister Confirmation Dialog
     if (showDeregisterDialog) {
@@ -234,43 +307,10 @@ fun OpportunityDetailScreen(
                         // Not Registered / Withdrawn -> Register Button
                         Button(
                             onClick = {
-                                scope.launch {
-                                    busy = true
-                                    error = null
-                                    try {
-                                        com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
-                                            .getHttpsCallable("registerForPlacement")
-                                            .call(mapOf("driveId" to opportunity.id)).await()
-
-                                        val uid = repository.getCurrentUserId()
-                                        if (uid != null) {
-                                            repository.addApplication(
-                                                ApplicationItem(
-                                                    id = "${uid}_${opportunity.id}",
-                                                    opportunityId = opportunity.id,
-                                                    opportunityTitle = opportunity.title,
-                                                    companyName = opportunity.companyName,
-                                                    appliedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
-                                                    ctc = opportunity.ctc
-                                                )
-                                            )
-                                        }
-                                        registrationStatus = "Registered"
-                                        applied = true
-                                        onApply(opportunity.id)
-                                    } catch (e: kotlinx.coroutines.CancellationException) {
-                                        throw e
-                                    } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
-                                        error = when (e.code) {
-                                            com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Already registered. Refresh to view your status."
-                                            com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION -> "Registration unavailable: check deadline and eligibility."
-                                            else -> com.example.placeverify.ui.safeError(e).message
-                                        }
-                                    } catch (e: Exception) {
-                                        error = com.example.placeverify.ui.safeError(e).message
-                                    } finally {
-                                        busy = false
-                                    }
+                                if (!isVerifiedDrive) {
+                                    showUnverifiedWarningDialog = true
+                                } else {
+                                    executeRegistration()
                                 }
                             },
                             enabled = loaded && !busy && !isExpired,
@@ -325,12 +365,12 @@ fun OpportunityDetailScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Credibility Score & Trust Card
+            // Verification & Trust Status Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen.copy(alpha = 0.1f) else WarningAmber.copy(alpha = 0.1f)
+                    containerColor = if (isVerifiedDrive) SuccessGreen.copy(alpha = 0.1f) else WarningAmber.copy(alpha = 0.12f)
                 )
             ) {
                 Row(
@@ -340,23 +380,23 @@ fun OpportunityDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (opportunity.legalVerificationStatus == "VERIFIED") Icons.Default.CheckCircle else Icons.Default.Warning,
+                        imageVector = if (isVerifiedDrive) Icons.Default.CheckCircle else Icons.Default.Warning,
                         contentDescription = "Trust Status",
-                        tint = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen else WarningAmber,
+                        tint = if (isVerifiedDrive) SuccessGreen else WarningAmber,
                         modifier = Modifier.size(36.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
-                            text = if (opportunity.legalVerificationStatus == "VERIFIED") "Company verification: verified" else "Company verification: unavailable",
+                            text = if (isVerifiedDrive) "Company verification: verified" else "Company verification: unverified",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen else WarningAmber
+                            color = if (isVerifiedDrive) SuccessGreen else WarningAmber
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = opportunity.verificationEvidence,
+                            text = if (isVerifiedDrive) opportunity.verificationEvidence.ifBlank { "Verified placement drive announcement." } else "This drive is unverified. Verify details before sharing sensitive documents.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -414,7 +454,7 @@ fun OpportunityDetailScreen(
                 }
             }) { Text("Check eligibility") }
             if (eligibilityResult.isNotBlank()) Text(eligibilityResult)
-            
+
             Spacer(modifier = Modifier.height(20.dp))
 
             // Key Details Grid

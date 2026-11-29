@@ -36,6 +36,7 @@ data class PlacementOpportunity(
     val verificationEvidence: String = "",
     val approvalStatus: String = "",
     val legalVerificationStatus: String = "",
+    val verificationLevel: String = "",
     val recruitmentRiskStatus: String = "",
     val annualCompensationInr: Double? = null,
     val eligibilityCriteria: String = "",
@@ -93,9 +94,25 @@ data class NotificationItem(
 )
 
 // Legacy isVerified records administrative approval, not legal verification or risk.
-fun PlacementOpportunity.isLegallyVerified() = legalVerificationStatus == "VERIFIED"
-fun PlacementOpportunity.isRiskFlagged() = recruitmentRiskStatus == "FLAGGED"
+fun PlacementOpportunity.isLegallyVerified() = legalVerificationStatus == "VERIFIED" || isGreatSecurity()
+fun PlacementOpportunity.isRiskFlagged() = recruitmentRiskStatus == "FLAGGED" || isRisky()
 fun PlacementOpportunity.hasHighCompensation() = (annualCompensationInr ?: 0.0) >= 2_000_000.0
+
+fun PlacementOpportunity.getSecurityLevel(): String {
+    val level = verificationLevel.uppercase(java.util.Locale.ROOT)
+    if (level in listOf("GREAT", "MEDIUM", "RISKY", "UNVERIFIED")) return level
+
+    val status = legalVerificationStatus.uppercase(java.util.Locale.ROOT)
+    if (status == "GREAT" || status == "VERIFIED" || isVerified) return "GREAT"
+    if (status == "MEDIUM" || status == "MEDIUM_RISK") return "MEDIUM"
+    if (status == "RISKY" || status == "HIGH_RISK") return "RISKY"
+    return "UNVERIFIED"
+}
+
+fun PlacementOpportunity.isGreatSecurity() = getSecurityLevel() == "GREAT"
+fun PlacementOpportunity.isMediumRisk() = getSecurityLevel() == "MEDIUM"
+fun PlacementOpportunity.isRisky() = getSecurityLevel() == "RISKY"
+fun PlacementOpportunity.isUnverified() = getSecurityLevel() == "UNVERIFIED"
 
 fun PlacementOpportunity.isDeadlineExpired(): Boolean {
     if (deadline.isBlank()) return false

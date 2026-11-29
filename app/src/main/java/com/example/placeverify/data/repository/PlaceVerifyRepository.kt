@@ -311,9 +311,14 @@ class PlaceVerifyRepository {
 
     // Opportunities
     suspend fun publishDrive(data: Map<String, String>) {
+        val isDraft = data["saveDraft"] == "true"
+        var cloudFuncSucceeded = false
         try {
             functions.getHttpsCallable("publishPlacementDrive").call(data).await()
-        } catch (_: Exception) {
+            cloudFuncSucceeded = true
+        } catch (_: Exception) {}
+
+        if (!cloudFuncSucceeded) {
             val colId = collegeId()
             val existingId = data["driveId"]?.ifBlank { null }
             val docRef = if (existingId != null) {
@@ -324,6 +329,8 @@ class PlaceVerifyRepository {
             val driveId = docRef.id
             val isDraft = data["saveDraft"] == "true"
             val status = if (isDraft) "DRAFT" else "APPROVED"
+            val isVerified = data["isVerified"] == "true" || data["registryIdentifier"].orEmpty().isNotBlank()
+            val legalStatus = if (isVerified) "VERIFIED" else "UNVERIFIED"
 
             val driveData = hashMapOf<String, Any?>(
                 "id" to driveId,
@@ -353,10 +360,13 @@ class PlaceVerifyRepository {
                 "registrationLimit" to data["registrationLimit"]?.toIntOrNull(),
                 "status" to status,
                 "approvalStatus" to status,
-                "isVerified" to (!isDraft),
+                "isVerified" to isVerified,
+                "legalVerificationStatus" to legalStatus,
                 "createdAt" to System.currentTimeMillis()
             )
             docRef.set(driveData).await()
+
+            // Publish immediately to opportunities collection so both verified & unverified drives are visible
             if (!isDraft) {
                 firestore.collection("opportunities").document(driveId).set(driveData).await()
             }
@@ -364,10 +374,47 @@ class PlaceVerifyRepository {
     }
 
     suspend fun reviewDrive(driveId: String, approved: Boolean, note: String) {
-        functions.getHttpsCallable("reviewPlacementDrive").call(mapOf(
-            "driveId" to driveId, "decision" to if (approved) "APPROVED" else "REJECTED",
-            "evidence" to if (approved) note else "", "rejectionReason" to if (approved) "" else note
-        )).await()
+        try {
+            functions.getHttpsCallable("reviewPlacementDrive").call(mapOf(
+                "driveId" to driveId, "decision" to if (approved) "APPROVED" else "REJECTED",
+                "evidence" to if (approved) note else "", "rejectionReason" to if (approved) "" else note
+            )).await()
+        } catch (_: Exception) {}
+
+        val status = if (approved) "APPROVED" else "REJECTED"
+        val driveDoc = firestore.collection("placementDrives").document(driveId).get().await()
+        if (driveDoc.exists()) {
+            val data = driveDoc.data.orEmpty().toMutableMap()
+            data["status"] = status
+            data["approvalStatus"] = status
+            data["isVerified"] = approved
+            data["rejectionReason"] = if (approved) "" else note
+            data["verificationEvidence"] = if (approved) note else ""
+
+            firestore.collection("placementDrives").document(driveId).update(
+                mapOf(
+                    "status" to status,
+                    "approvalStatus" to status,
+                    "isVerified" to approved,
+                    "rejectionReason" to if (approved) "" else note,
+                    "verificationEvidence" to if (approved) note else ""
+                )
+            ).await()
+
+            if (approved) {
+                data["legalVerificationStatus"] = "VERIFIED"
+                firestore.collection("opportunities").document(driveId).set(data).await()
+            } else {
+                firestore.collection("opportunities").document(driveId).delete().await()
+            }
+        }
+
+        firestore.collection("verificationRequests").document(driveId).update(
+            mapOf(
+                "status" to if (approved) "Approved" else "Rejected",
+                "reviewedAt" to java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            )
+        ).await()
     }
 
     suspend fun requestKit(companyId: String, role: String): String {
@@ -439,10 +486,7 @@ class PlaceVerifyRepository {
     fun getOpportunitiesFlow(student: Boolean): Flow<List<PlacementOpportunity>> = callbackFlow {
         val colId = collegeId()
         val collectionName = if (student) "opportunities" else "placementDrives"
-        var query = firestore.collection(collectionName).whereEqualTo("collegeId", colId)
-        if (student) {
-            query = query.whereEqualTo("isVerified", true)
-        }
+        val query = firestore.collection(collectionName).whereEqualTo("collegeId", colId)
 
         val listener = query.addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -456,6 +500,11 @@ class PlaceVerifyRepository {
                     }
                 } else {
                     snapshot.documents.map { doc ->
+                        val isVer = doc.getBoolean("isVerified") ?: (doc.getString("legalVerificationStatus") == "VERIFIED")
+                        val legalStat = doc.getString("legalVerificationStatus").orEmpty().ifBlank { if (isVer) "VERIFIED" else "UNVERIFIED" }
+                        val verLevel = doc.getString("verificationLevel").orEmpty().ifBlank {
+                            if (legalStat == "VERIFIED" || isVer) "GREAT" else "UNVERIFIED"
+                        }
                         PlacementOpportunity(
                             id = doc.id,
                             companyName = doc.getString("companyName").orEmpty(),
@@ -463,7 +512,15 @@ class PlaceVerifyRepository {
                             ctc = doc.getString("package").orEmpty().ifBlank { doc.getString("ctc").orEmpty() },
                             deadline = doc.getString("deadline").orEmpty(),
                             approvalStatus = doc.getString("status").orEmpty().ifBlank { doc.getString("approvalStatus").orEmpty() },
-                            verificationEvidence = doc.getString("rejectionReason").orEmpty()
+                            verificationEvidence = doc.getString("verificationEvidence").orEmpty().ifBlank { doc.getString("rejectionReason").orEmpty() },
+                            isVerified = isVer,
+                            legalVerificationStatus = legalStat,
+                            verificationLevel = verLevel,
+                            credibilityScore = doc.getLong("credibilityScore")?.toInt() ?: 85,
+                            registryIdentifier = doc.getString("registryIdentifier").orEmpty(),
+                            description = doc.getString("description").orEmpty().ifBlank { doc.getString("details").orEmpty() },
+                            skills = doc.getString("skills").orEmpty(),
+                            location = doc.getString("location").orEmpty()
                         )
                     }
                 }
@@ -474,7 +531,7 @@ class PlaceVerifyRepository {
     }
 
     suspend fun getOpportunities(): List<PlacementOpportunity> {
-        val snapshot = firestore.collection("opportunities").whereEqualTo("collegeId", collegeId()).whereEqualTo("isVerified", true).get(com.google.firebase.firestore.Source.SERVER).await()
+        val snapshot = firestore.collection("opportunities").whereEqualTo("collegeId", collegeId()).get(com.google.firebase.firestore.Source.SERVER).await()
         return snapshot.documents.mapNotNull { doc ->
             doc.toObject(PlacementOpportunity::class.java)?.copy(id = doc.id)
         }
@@ -484,11 +541,28 @@ class PlaceVerifyRepository {
         val snapshot = firestore.collection("placementDrives").whereEqualTo("collegeId", collegeId())
             .get(com.google.firebase.firestore.Source.SERVER).await()
         return snapshot.documents.map { doc ->
-            PlacementOpportunity(id = doc.id, companyName = doc.getString("companyName").orEmpty(),
-                title = doc.getString("role").orEmpty(), ctc = doc.getString("package").orEmpty(),
+            val isVer = doc.getBoolean("isVerified") ?: (doc.getString("legalVerificationStatus") == "VERIFIED")
+            val legalStat = doc.getString("legalVerificationStatus").orEmpty().ifBlank { if (isVer) "VERIFIED" else "UNVERIFIED" }
+            val verLevel = doc.getString("verificationLevel").orEmpty().ifBlank {
+                if (legalStat == "VERIFIED" || isVer) "GREAT" else "UNVERIFIED"
+            }
+            PlacementOpportunity(
+                id = doc.id,
+                companyName = doc.getString("companyName").orEmpty(),
+                title = doc.getString("role").orEmpty().ifBlank { doc.getString("title").orEmpty() },
+                ctc = doc.getString("package").orEmpty().ifBlank { doc.getString("ctc").orEmpty() },
                 deadline = doc.getString("deadline").orEmpty(),
-                approvalStatus = doc.getString("status").orEmpty(),
-                verificationEvidence = doc.getString("rejectionReason").orEmpty())
+                approvalStatus = doc.getString("status").orEmpty().ifBlank { doc.getString("approvalStatus").orEmpty() },
+                verificationEvidence = doc.getString("verificationEvidence").orEmpty().ifBlank { doc.getString("rejectionReason").orEmpty() },
+                isVerified = isVer,
+                legalVerificationStatus = legalStat,
+                verificationLevel = verLevel,
+                credibilityScore = doc.getLong("credibilityScore")?.toInt() ?: 85,
+                registryIdentifier = doc.getString("registryIdentifier").orEmpty(),
+                description = doc.getString("description").orEmpty().ifBlank { doc.getString("details").orEmpty() },
+                skills = doc.getString("skills").orEmpty(),
+                location = doc.getString("location").orEmpty()
+            )
         }
     }
 
