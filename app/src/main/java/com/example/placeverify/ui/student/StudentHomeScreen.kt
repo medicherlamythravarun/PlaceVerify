@@ -198,16 +198,34 @@ fun OpportunityCard(
                     color = DeepNavy
                 )
 
-                // Credibility Score Badge
+                val secLevel = opportunity.getSecurityLevel()
+                val label = when (secLevel) {
+                    "GREAT" -> "Great Security"
+                    "MEDIUM" -> "Medium Risk"
+                    "RISKY" -> "Risky"
+                    else -> "Unverified"
+                }
+                val bg = when (secLevel) {
+                    "GREAT" -> SoftGreenBg
+                    "MEDIUM" -> SoftAmberBg
+                    else -> SoftRoseBg
+                }
+                val color = when (secLevel) {
+                    "GREAT" -> SuccessGreen
+                    "MEDIUM" -> WarningAmber
+                    else -> ErrorRed
+                }
+
+                // AI Security Badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (opportunity.legalVerificationStatus == "VERIFIED") SoftGreenBg else SoftAmberBg
+                    color = bg
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (opportunity.legalVerificationStatus == "VERIFIED") {
+                        if (secLevel == "GREAT") {
                             Icon(
                                 imageVector = Icons.Default.Verified,
                                 contentDescription = "Verified",
@@ -217,11 +235,11 @@ fun OpportunityCard(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
-                            text = if (opportunity.legalVerificationStatus == "VERIFIED") "Verified Company" else "Verification Pending",
+                            text = label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen else WarningAmber
+                            color = color
                         )
                     }
                 }

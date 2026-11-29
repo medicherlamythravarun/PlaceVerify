@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.ApplicationItem
 import com.example.placeverify.data.PlacementOpportunity
+import com.example.placeverify.data.getSecurityLevel
 import com.example.placeverify.data.isDeadlineExpired
 import com.example.placeverify.data.isLegallyVerified
 import com.example.placeverify.data.repository.PlaceVerifyRepository
@@ -365,13 +366,19 @@ fun OpportunityDetailScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Verification & Trust Status Card
+            // AI Security Verification Status Card
+            val secLevel = opportunity.getSecurityLevel()
+            val (titleText, tintColor, containerBg) = when (secLevel) {
+                "GREAT" -> Triple("Great Security (AI Verified)", SuccessGreen, SoftGreenBg)
+                "MEDIUM" -> Triple("Medium Security (Caution Recommended)", WarningAmber, SoftAmberBg)
+                "RISKY" -> Triple("Risky Announcement (High Risk)", ErrorRed, SoftRoseBg)
+                else -> Triple("Unverified Announcement", ErrorRed, SoftRoseBg)
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isVerifiedDrive) SuccessGreen.copy(alpha = 0.1f) else WarningAmber.copy(alpha = 0.12f)
-                )
+                colors = CardDefaults.cardColors(containerColor = containerBg)
             ) {
                 Row(
                     modifier = Modifier
@@ -380,23 +387,26 @@ fun OpportunityDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (isVerifiedDrive) Icons.Default.CheckCircle else Icons.Default.Warning,
+                        imageVector = if (secLevel == "GREAT") Icons.Default.CheckCircle else Icons.Default.Warning,
                         contentDescription = "Trust Status",
-                        tint = if (isVerifiedDrive) SuccessGreen else WarningAmber,
+                        tint = tintColor,
                         modifier = Modifier.size(36.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
-                            text = if (isVerifiedDrive) "Company verification: verified" else "Company verification: unverified",
+                            text = titleText,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (isVerifiedDrive) SuccessGreen else WarningAmber
+                            color = tintColor
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isVerifiedDrive) opportunity.verificationEvidence.ifBlank { "Verified placement drive announcement." } else "This drive is unverified. Verify details before sharing sensitive documents.",
+                            text = opportunity.verificationEvidence.ifBlank {
+                                if (secLevel == "GREAT") "Official MCA Govt. Record Matched and Verified."
+                                else "Verify company details independently before sharing sensitive documents."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )

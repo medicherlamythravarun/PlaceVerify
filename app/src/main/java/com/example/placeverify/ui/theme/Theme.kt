@@ -3,32 +3,34 @@ package com.example.placeverify.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
-private val LightWhiteColorScheme = lightColorScheme(
-    primary = DeepNavy,
-    onPrimary = Color.White,
-    secondary = RoyalBlue,
-    onSecondary = Color.White,
-    background = OffWhiteBg,
-    onBackground = TextPrimary,
-    surface = PureWhite,
-    onSurface = TextPrimary,
-    surfaceVariant = InputBg,
-    onSurfaceVariant = TextSecondary,
+private val PlaceVerifyColorScheme = lightColorScheme(
+    primary = PrimaryText,
+    onPrimary = PrimaryWhite,
+    primaryContainer = PrimaryYellow,
+    onPrimaryContainer = PrimaryText,
+    secondary = PrimaryText,
+    onSecondary = PrimaryWhite,
+    background = PrimaryWhite,
+    onBackground = PrimaryText,
+    surface = PrimaryWhite,
+    onSurface = PrimaryText,
+    surfaceVariant = DisabledSurface,
+    onSurfaceVariant = SecondaryText,
     error = ErrorRed,
-    onError = Color.White,
-    outline = CardBorder
+    onError = PrimaryWhite,
+    outline = BorderColor
 )
 
 @Composable
 fun PlaceVerifyTheme(
-    darkTheme: Boolean = false, // Pure crisp white theme
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = LightWhiteColorScheme,
+        colorScheme = PlaceVerifyColorScheme,
         typography = Typography,
+        shapes = Shapes,
         content = content
     )
 }

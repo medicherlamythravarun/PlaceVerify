@@ -44,9 +44,7 @@ import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
 import com.example.placeverify.ui.components.PerspectiveDrawerLayout
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.ErrorRed
-import com.example.placeverify.ui.theme.RoyalBlue
+import com.example.placeverify.ui.theme.*
 
 internal fun Context.findActivity(): Activity? {
     var current = this
@@ -209,8 +207,13 @@ fun StudentMainScreen(
                         Text(
                             text = "PlaceVerify",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DeepNavy
+                            color = PrimaryText
                         )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { isDrawerOpen = true }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                        }
                     },
                     actions = {
                         IconButton(onClick = { selectedTab = StudentTab.Notifications }) {
@@ -224,18 +227,18 @@ fun StudentMainScreen(
                                 Icon(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "Alerts",
-                                    tint = DeepNavy
+                                    tint = PrimaryText
                                 )
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryYellow)
                 )
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = DeepNavy
+                    containerColor = PrimaryWhite,
+                    contentColor = PrimaryText
                 ) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
@@ -250,14 +253,16 @@ fun StudentMainScreen(
                                 }
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DeepNavy,
-                                selectedTextColor = DeepNavy,
-                                indicatorColor = DeepNavy.copy(alpha = 0.12f)
+                                selectedIconColor = PrimaryText,
+                                selectedTextColor = PrimaryText,
+                                unselectedIconColor = SecondaryText,
+                                unselectedTextColor = SecondaryText,
+                                indicatorColor = PrimaryYellow
                             )
                         )
                     }
                 }
-            }
+            },
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (selectedTab) {

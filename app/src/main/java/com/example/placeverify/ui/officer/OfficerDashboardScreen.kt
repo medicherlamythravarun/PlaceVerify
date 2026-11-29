@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.MisinformationReport
 import com.example.placeverify.data.PlacementOpportunity
+import com.example.placeverify.data.getSecurityLevel
 import com.example.placeverify.ui.theme.*
 
 @Composable
@@ -203,15 +204,33 @@ fun OfficerDashboardScreen(
                             )
                         }
 
+                        val secLevel = opp.getSecurityLevel()
+                        val label = when (secLevel) {
+                            "GREAT" -> "Great Security"
+                            "MEDIUM" -> "Medium Risk"
+                            "RISKY" -> "Risky"
+                            else -> "Unverified"
+                        }
+                        val bg = when (secLevel) {
+                            "GREAT" -> SoftGreenBg
+                            "MEDIUM" -> SoftAmberBg
+                            else -> SoftRoseBg
+                        }
+                        val color = when (secLevel) {
+                            "GREAT" -> SuccessGreen
+                            "MEDIUM" -> WarningAmber
+                            else -> ErrorRed
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (opp.isVerified) SoftGreenBg else SoftAmberBg
+                            color = bg
                         ) {
                             Text(
-                                text = if (opp.isVerified) "Verified" else "Pending",
+                                text = label,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (opp.isVerified) SuccessGreen else WarningAmber
+                                color = color
                             )
                         }
                     }

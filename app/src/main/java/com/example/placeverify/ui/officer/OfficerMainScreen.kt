@@ -35,9 +35,7 @@ import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
 import com.example.placeverify.ui.components.PerspectiveDrawerLayout
 import com.example.placeverify.ui.student.findActivity
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.ErrorRed
-import com.example.placeverify.ui.theme.RoyalBlue
+import com.example.placeverify.ui.theme.*
 
 sealed class OfficerTab(val route: String, val title: String, val icon: ImageVector) {
     object Dashboard : OfficerTab("dashboard", "Dashboard", Icons.Default.GridView)
@@ -161,16 +159,21 @@ fun OfficerMainScreen(
                         Text(
                             text = "PlaceVerify Officer",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DeepNavy
+                            color = PrimaryText
                         )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    navigationIcon = {
+                        IconButton(onClick = { isDrawerOpen = true }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryYellow)
                 )
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = DeepNavy
+                    containerColor = PrimaryWhite,
+                    contentColor = PrimaryText
                 ) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
@@ -186,9 +189,11 @@ fun OfficerMainScreen(
                                 }
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = DeepNavy,
-                                selectedTextColor = DeepNavy,
-                                indicatorColor = DeepNavy.copy(alpha = 0.12f)
+                                selectedIconColor = PrimaryText,
+                                selectedTextColor = PrimaryText,
+                                unselectedIconColor = SecondaryText,
+                                unselectedTextColor = SecondaryText,
+                                indicatorColor = PrimaryYellow
                             )
                         )
                     }

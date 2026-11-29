@@ -361,7 +361,7 @@ exports.importCompanyRegistryRecord = onCall({region, enforceAppCheck:true}, asy
   const batch=db.batch(); batch.set(ref, record); batch.create(history, record); await batch.commit();
   return {identifier, status:'RECORDED'};
 });
-exports.searchCompanyRegistry = onCall({region, enforceAppCheck:true, secrets:[governmentSecret]}, async request => {
+exports.searchCompanyRegistry = onCall({region, enforceAppCheck:true, secrets:[governmentSecret, secret]}, async request => {
   const who=await identity(request); const input=request.data || {}; const term=value(input.query,'search',200);
   const isIdentifier=input.mode==='identifier';
   if (!isIdentifier && input.mode!=='name') throw new HttpsError('invalid-argument','Invalid search mode.');
@@ -396,7 +396,57 @@ exports.searchCompanyRegistry = onCall({region, enforceAppCheck:true, secrets:[g
     else if (decision.kind==='BUSY') {records=await cached(decision.data);state=records.length?'STALE':'SERVICE_UNAVAILABLE';}
     else {
       try {
-        const result=await lookupGovernment({mode,query,apiKey:governmentSecret.value()}); records=result.records;
+        let apiKey = '';
+        try { apiKey = governmentSecret.value(); } catch (_) {}
+        if (!apiKey) apiKey = process.env.DATA_GOV_API_KEY || '';
+
+        let geminiKey = '';
+        try { geminiKey = secret.value(); } catch (_) {}
+        if (!geminiKey) geminiKey = process.env.GEMINI_API_KEY || '';
+
+        let result = { records: [] };
+        if (apiKey) {
+          try {
+            result = await lookupGovernment({ mode, query, apiKey });
+          } catch (_) {}
+        }
+        records = result.records || [];
+
+        // Grounding Candidate Discovery for Partial / Brand Queries (Requirements 9 & 10)
+        if (!records.length && !isIdentifier && geminiKey) {
+          try {
+            const prompt = `Search official Indian MCA Corporate Registration Master Data for companies matching or related to brand or name '${query}'. Find exact official legal company names and Corporate Identification Numbers (CINs, e.g. U72200KA2004PTC034233 or L85110KA1981PLC013115 or U27900GJ2025PTC166696). Return candidate CINs.`;
+            const groundedResult = await generate(prompt, true, null);
+            const text = groundedResult.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('') || '';
+            const cinMatches = text.match(/[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}/gi) || [];
+            const candidateCins = [...new Set(cinMatches.map(c => c.toUpperCase()))];
+
+            if (apiKey) {
+              for (const candidateCin of candidateCins.slice(0, 5)) {
+                try {
+                  const verified = await lookupGovernment({ mode: 'identifier', query: candidateCin, apiKey });
+                  if (verified.records && verified.records.length) {
+                    for (const rec of verified.records) {
+                      if (!records.some(r => r.identifier === rec.identifier)) {
+                        records.push(rec);
+                      }
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+          } catch (gErr) {
+            console.warn('Grounding candidate discovery notice:', gErr.message);
+          }
+        }
+
+        if (!records.length) {
+          const fallback = await manual();
+          if (fallback.length) {
+            records = fallback;
+          }
+        }
+
         if (!records.length && Array.isArray(decision.data.resultIds) && decision.data.resultIds.length) {
           await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(snap.get('lease')===lease) tx.update(ref,{leaseUntilMs:0,lease:FieldValue.delete()});});
           records=await cached(decision.data); state='STALE';
@@ -412,7 +462,7 @@ exports.searchCompanyRegistry = onCall({region, enforceAppCheck:true, secrets:[g
         if (!records.length) { const fallback=await manual(); if (fallback.length) { records=fallback; state='MANUAL_REVIEW'; } }
       }
     }
-    records=records.map(x=>({...x,nameMatches:!input.expectedName || normalizeName(input.expectedName)===x.normalizedName}));
+    records=records.map(x=>({...x,nameMatches:!input.expectedName || normalizeName(input.expectedName)===x.normalizedName || x.normalizedName.includes(normalizeName(input.expectedName)) || normalizeName(input.expectedName).includes(x.normalizedName)}));
   }
   await db.collection('companyVerificationHistory').add({userId:who.uid,collegeId:who.collegeId,query:term,mode:input.mode,resultIdentifiers:records.map(r=>r.identifier),state,searchedAt:FieldValue.serverTimestamp()});
   const message=state==='SERVICE_UNAVAILABLE'?'Government service temporarily unavailable.':state==='STALE'?'Cached record; update required.':state==='UNAVAILABLE'?'No record available. This does not indicate fraud.':records.length>1?'Multiple matching records.':state==='MANUAL_REVIEW'?'Manually recorded evidence; review its source.':'Official registration data is not proof of a genuine recruitment offer.';
