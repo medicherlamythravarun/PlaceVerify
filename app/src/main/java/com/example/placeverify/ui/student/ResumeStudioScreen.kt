@@ -1,8 +1,11 @@
 package com.example.placeverify.ui.student
 
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+
 import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -127,6 +130,11 @@ fun ResumeStudioScreen(repository: PlaceVerifyRepository, initialDriveId: String
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = onBack != null) {
+        onBack?.invoke()
+    }
+
 
     suspend fun call(name: String, data: Map<String, Any?> = emptyMap()): Map<*, *> =
         functions.getHttpsCallable(name).call(data).await().getData() as? Map<*, *> ?: error("Invalid response")

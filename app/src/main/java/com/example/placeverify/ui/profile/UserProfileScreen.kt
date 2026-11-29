@@ -1,19 +1,24 @@
 package com.example.placeverify.ui.profile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +56,13 @@ fun UserProfileScreen(
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { model.profile() }
 
+    BackHandler(enabled = true) {
+        if (onBack != null) {
+            onBack()
+        }
+    }
+
+
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
@@ -82,44 +94,39 @@ fun UserProfileScreen(
             title = { Text("Request account deletion") },
             text = { Text("Submit a request to delete your account and associated personal data. An administrator must complete the request.") },
             confirmButton = {
-                Button(onClick = {
-                    showDeletionDialog = false
-                    scope.launch {
-                        try {
-                            FirebaseFunctions.getInstance("us-central1").getHttpsCallable("requestAccountDeletion").call().await()
-                            deletionMessage = "Deletion request submitted. Contact your college administrator for completion."
-                        } catch (e: Exception) {
-                            deletionMessage = safeError(e).message
+                Button(
+                    onClick = {
+                        showDeletionDialog = false
+                        scope.launch {
+                            try {
+                                FirebaseFunctions.getInstance("us-central1").getHttpsCallable("requestAccountDeletion").call().await()
+                                deletionMessage = "Deletion request submitted. Contact your college administrator for completion."
+                            } catch (e: Exception) {
+                                deletionMessage = safeError(e).message
+                            }
                         }
-                    }
-                }) {
-                    Text("Submit request")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text("Submit request", color = Color.White)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeletionDialog = false }) { Text("Cancel") }
+                OutlinedButton(onClick = { showDeletionDialog = false }) { Text("Cancel") }
             }
         )
     }
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text("Account Profile", fontWeight = FontWeight.Bold, color = DeepNavy) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = DeepNavy)
                         }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showLogoutDialog = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Sign Out",
-                            tint = ErrorRed
-                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -134,8 +141,9 @@ fun UserProfileScreen(
                 contentAlignment = Alignment.Center
             ) {
                 when (val state = profileState) {
-                    is LoadState.Error -> Column {
-                        Text(state.message)
+                    is LoadState.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(state.message, color = ErrorRed)
+                        Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = { model.profile(true) }) { Text("Retry") }
                         TextButton(onClick = { repository.signOut(); onLogout() }) { Text("Sign out") }
                     }
@@ -152,7 +160,7 @@ fun UserProfileScreen(
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Avatar Initial Circle
+                // Avatar Circle
                 Surface(
                     shape = CircleShape,
                     color = DeepNavy,
@@ -170,7 +178,7 @@ fun UserProfileScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = profile.name,
@@ -208,12 +216,12 @@ fun UserProfileScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Profile Details Card
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = PureWhite),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
@@ -223,34 +231,34 @@ fun UserProfileScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        if (profile.phoneNumber.isNotBlank()) {
-                            ProfileDetailRow(
-                                icon = Icons.Default.Phone,
-                                label = "Phone Number",
-                                value = profile.phoneNumber
-                            )
-                            HorizontalDivider(color = CardBorder)
-                        }
-
                         if (profile.email.isNotBlank()) {
                             ProfileDetailRow(
                                 icon = Icons.Default.Email,
                                 label = "Email Address",
                                 value = profile.email
                             )
-                            HorizontalDivider(color = CardBorder)
                         }
 
+                        if (profile.phoneNumber.isNotBlank()) {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.Phone,
+                                label = "Phone Number",
+                                value = profile.phoneNumber
+                            )
+                        }
+
+                        HorizontalDivider(color = CardBorder)
                         ProfileDetailRow(
                             icon = Icons.Default.School,
-                            label = "Institution / University",
-                            value = profile.institution.ifBlank { "University" }
+                            label = "Institution / Campus",
+                            value = profile.institution.ifBlank { "Campus Member" }
                         )
 
                         if (profile.registrationNumber.isNotBlank()) {
                             HorizontalDivider(color = CardBorder)
                             ProfileDetailRow(
-                                icon = Icons.Default.Person,
+                                icon = Icons.Default.Badge,
                                 label = "Registration / Roll Number",
                                 value = profile.registrationNumber
                             )
@@ -260,16 +268,41 @@ fun UserProfileScreen(
                             HorizontalDivider(color = CardBorder)
                             ProfileDetailRow(
                                 icon = Icons.Default.School,
-                                label = "Branch",
+                                label = "Academic Branch / Major",
                                 value = profile.branch
+                            )
+                        }
+
+                        if (profile.graduationYear > 0) {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.School,
+                                label = "Graduation Year",
+                                value = profile.graduationYear.toString()
+                            )
+                        }
+
+                        if (profile.cgpa > 0.0) {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.Grade,
+                                label = "CGPA Score",
+                                value = String.format("%.2f", profile.cgpa)
+                            )
+                        }
+
+                        if (profile.activeBacklogs >= 0 && profile.role == "STUDENT") {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.Warning,
+                                label = "Active Backlogs",
+                                value = profile.activeBacklogs.toString()
                             )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
-                deletionMessage?.let { Text(it) }
-                TextButton(onClick = { showDeletionDialog = true }) { Text("Request account and data deletion") }
 
                 onReportSuspicious?.let { onReport ->
                     OutlinedButton(
@@ -297,13 +330,24 @@ fun UserProfileScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                // Logout Button
+                deletionMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                TextButton(onClick = { showDeletionDialog = true }) {
+                    Text("Request Account & Personal Data Deletion", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Exclusive Sign Out / Log Out Button
                 Button(
                     onClick = { showLogoutDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
                 ) {
                     Icon(
@@ -336,9 +380,9 @@ fun ProfileDetailRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
             color = DeepNavy.copy(alpha = 0.08f),
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(42.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

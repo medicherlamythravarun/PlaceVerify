@@ -1,5 +1,6 @@
 package com.example.placeverify.ui.student
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,20 +9,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GppBad
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.*
-import com.example.placeverify.ui.theme.DeepNavy
-import com.example.placeverify.ui.theme.SuccessGreen
-import com.example.placeverify.ui.theme.WarningAmber
+import com.example.placeverify.ui.theme.*
+
+private data class FilterCategory(val id: String, val label: String, val icon: ImageVector)
 
 @Composable
 fun StudentHomeScreen(
@@ -32,7 +37,12 @@ fun StudentHomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
 
-    val filters = listOf("All", "Verified Only", "CTC at least 20L INR/year", "Flagged")
+    val filterCategories = listOf(
+        FilterCategory("All", "All Drives", Icons.Default.Work),
+        FilterCategory("Verified Only", "Verified", Icons.Default.Verified),
+        FilterCategory("CTC at least 20L INR/year", "High CTC (>20L)", Icons.Default.MonetizationOn),
+        FilterCategory("Flagged", "Risk Alerts", Icons.Default.GppBad)
+    )
 
     val filteredOpportunities = opportunities.filter { opp ->
         val matchesSearch = opp.matchesSearch(searchQuery)
@@ -48,9 +58,11 @@ fun StudentHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
+            .background(OffWhiteBg)
             .padding(16.dp)
     ) {
-        // Top Header Banner with Profile Icon on Top Right
+        // Top Header Banner with Profile Avatar Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -58,16 +70,16 @@ fun StudentHomeScreen(
         ) {
             Column {
                 Text(
-                    text = "College Placement Feed",
+                    text = "Campus Placement Feed",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold
                     ),
                     color = DeepNavy
                 )
                 Text(
-                    text = "College-reviewed placement announcements",
+                    text = "College-reviewed corporate recruitment opportunities",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TextSecondary
                 )
             }
 
@@ -96,47 +108,75 @@ fun StudentHomeScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search company, role or location...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = RoyalBlue) },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = DeepNavy,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                focusedContainerColor = PureWhite,
+                unfocusedContainerColor = PureWhite,
+                focusedBorderColor = RoyalBlue,
+                unfocusedBorderColor = CardBorder
             )
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Text("Company verification and annual INR compensation are shown only when recorded; missing data is excluded from those filters.", style = MaterialTheme.typography.bodySmall)
-
-        // Filter Chips
+        // Category Icon Selector Chips (Inspired by UI Reference)
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(filters) { filter ->
-                FilterChip(
-                    selected = selectedFilter == filter,
-                    onClick = { selectedFilter = filter },
-                    label = { Text(filter) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = DeepNavy,
-                        selectedLabelColor = Color.White
-                    )
-                )
+            items(filterCategories) { cat ->
+                val isSelected = selectedFilter == cat.id
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) DeepNavy else PureWhite,
+                    shadowElevation = if (isSelected) 3.dp else 1.dp,
+                    modifier = Modifier.clickable { selectedFilter = cat.id }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = cat.icon,
+                            contentDescription = cat.label,
+                            tint = if (isSelected) PureWhite else RoyalBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = cat.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = if (isSelected) PureWhite else TextPrimary
+                        )
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (filteredOpportunities.isEmpty()) Text("No opportunities match these filters.")
-
-        // Opportunities List
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(filteredOpportunities) { opp ->
-                OpportunityCard(opportunity = opp, onClick = { onOpportunityClick(opp) })
+        if (filteredOpportunities.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PureWhite)
+            ) {
+                Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("No drives match the selected filters.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                }
+            }
+        } else {
+            // Opportunities List
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(filteredOpportunities) { opp ->
+                    OpportunityCard(opportunity = opp, onClick = { onOpportunityClick(opp) })
+                }
             }
         }
     }
@@ -151,8 +191,8 @@ fun OpportunityCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -175,11 +215,11 @@ fun OpportunityCard(
 
                 // Credibility Score Badge
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (opportunity.legalVerificationStatus == "VERIFIED") SuccessGreen.copy(alpha = 0.15f) else WarningAmber.copy(alpha = 0.15f)
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (opportunity.legalVerificationStatus == "VERIFIED") SoftGreenBg else SoftAmberBg
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (opportunity.legalVerificationStatus == "VERIFIED") {
@@ -192,7 +232,7 @@ fun OpportunityCard(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
-                            text = if (opportunity.legalVerificationStatus == "VERIFIED") "Company verified" else "Company verification unavailable",
+                            text = if (opportunity.legalVerificationStatus == "VERIFIED") "Verified Company" else "Verification Pending",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold
                             ),
@@ -209,26 +249,34 @@ fun OpportunityCard(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = MaterialTheme.colorScheme.onSurface
+                color = TextPrimary
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "CTC: ${opportunity.ctc}",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = SoftBlueBg
+                ) {
+                    Text(
+                        text = "CTC: ${opportunity.ctc}",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = RoyalBlue
+                    )
+                }
+
                 Text(
                     text = "Deadline: ${opportunity.deadline}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TextSecondary
                 )
             }
         }

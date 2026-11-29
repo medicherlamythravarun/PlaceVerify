@@ -1,7 +1,9 @@
 package com.example.placeverify.ui.student
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -33,7 +35,13 @@ fun ReportSuspiciousScreen(
     val repository = remember { PlaceVerifyRepository() }
     val scope = rememberCoroutineScope()
 
+    BackHandler(enabled = true) {
+        onBack()
+    }
+
+
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text("Report Suspicious Announcement") },

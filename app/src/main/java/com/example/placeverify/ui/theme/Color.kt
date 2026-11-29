@@ -13,3 +13,11 @@ val ErrorRed = Color(0xFFEF4444)
 val TextPrimary = Color(0xFF0F172A)
 val TextSecondary = Color(0xFF64748B)
 val InputBg = Color(0xFFF1F5F9)
+
+val SoftBlueBg = Color(0xFFEFF6FF)
+val SoftPurpleBg = Color(0xFFF5F3FF)
+val SoftGreenBg = Color(0xFFECFDF5)
+val SoftAmberBg = Color(0xFFFFFBEB)
+val SoftIndigoBg = Color(0xFFEEF2FF)
+val SoftRoseBg = Color(0xFFFFF1F2)
+

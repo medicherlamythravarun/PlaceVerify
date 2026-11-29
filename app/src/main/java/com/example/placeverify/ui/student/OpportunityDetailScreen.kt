@@ -1,7 +1,9 @@
 package com.example.placeverify.ui.student
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,11 @@ fun OpportunityDetailScreen(
     var loaded by remember(opportunityId) { mutableStateOf(false) }
     var retryLoad by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = true) {
+        onBack()
+    }
+
     LaunchedEffect(opportunityId, retryLoad) {
         loaded = false
         try {
