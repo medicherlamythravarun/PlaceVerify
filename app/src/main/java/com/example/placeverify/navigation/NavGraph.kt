@@ -41,7 +41,7 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
 
     NavHost(
         navController = navController,
-        startDestination = "splash"
+        startDestination = "splash",
     ) {
         composable("notifications") {
             var state by remember { mutableStateOf<com.example.placeverify.ui.LoadState<List<com.example.placeverify.data.NotificationItem>>>(com.example.placeverify.ui.LoadState.Loading) }
@@ -113,9 +113,10 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
 
         composable(
             route = "register/{role}",
-            arguments = listOf(navArgument("role") { type = NavType.StringType })
+            arguments = listOf(navArgument("role") { type = NavType.StringType }),
         ) { backStackEntry ->
-            val role = UserRole.STUDENT
+            val roleStr = backStackEntry.arguments?.getString("role")
+            val role = roleStr?.let { runCatching { UserRole.valueOf(it) }.getOrNull() } ?: UserRole.STUDENT
 
             RegisterScreen(
                 role = role,
@@ -134,32 +135,44 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
         }
 
         composable("student_main") {
-            SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { StudentMainScreen(
-                onNavigateToDetail = { oppId ->
-                    navController.navigate("opportunity_detail/$oppId")
-                },
-                onNavigateToProfile = {
-                    navController.navigate("user_profile")
-                }
-            )
+            SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
+                StudentMainScreen(
+                    onNavigateToDetail = { oppId ->
+                        navController.navigate("opportunity_detail/$oppId")
+                    },
+                    onNavigateToProfile = {
+                        navController.navigate("user_profile")
+                    },
+                    onLogout = {
+                        navController.navigate("login") { popUpTo(0) { inclusive = true } }
+                    }
+                )
             }
         }
 
         composable("officer_main") {
-            SessionGate(repository, "PLACEMENT_OFFICER", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { OfficerMainScreen(
-                onNavigateToProfile = {
-                    navController.navigate("user_profile")
-                }
-            )
+            SessionGate(repository, "PLACEMENT_OFFICER", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
+                OfficerMainScreen(
+                    onNavigateToProfile = {
+                        navController.navigate("user_profile")
+                    },
+                    onLogout = {
+                        navController.navigate("login") { popUpTo(0) { inclusive = true } }
+                    }
+                )
             }
         }
 
         composable("admin_main") {
-            SessionGate(repository, "SUPER_ADMIN", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) { AdminMainScreen(
-                onNavigateToProfile = {
-                    navController.navigate("user_profile")
-                }
-            )
+            SessionGate(repository, "SUPER_ADMIN", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
+                AdminMainScreen(
+                    onNavigateToProfile = {
+                        navController.navigate("user_profile")
+                    },
+                    onLogout = {
+                        navController.navigate("login") { popUpTo(0) { inclusive = true } }
+                    }
+                )
             }
         }
 
@@ -196,19 +209,26 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
         }
 
         composable("interview_research/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
-            val id=entry.arguments?.getString("opportunityId").orEmpty()
+            val id = entry.arguments?.getString("opportunityId").orEmpty()
             var items by remember(id) { mutableStateOf<List<PlacementOpportunity>?>(null) }
             var loadError by remember(id) { mutableStateOf<String?>(null) }
-            LaunchedEffect(id) { try { items=repository.getOpportunities() } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { loadError=com.example.placeverify.ui.safeError(e).message } }
-            Column { TextButton(onClick={navController.popBackStack()}) { Text("Back") }; if(loadError!=null) Text(loadError!!) else if(items==null) CircularProgressIndicator() else {
-                val opportunity=items?.find { it.id==id }; if(opportunity==null) Text("Drive unavailable.") else com.example.placeverify.ui.student.AiInterviewResearchScreen(repository,opportunity)
-            } }
+            LaunchedEffect(id) { try { items = repository.getOpportunities() } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { loadError = com.example.placeverify.ui.safeError(e).message } }
+            Column {
+                TextButton(onClick = { navController.popBackStack() }) { Text("Back") }
+                val currentItems = items
+                if (loadError != null) Text(loadError!!)
+                else if (currentItems == null) CircularProgressIndicator()
+                else {
+                    val opportunity = currentItems.find { it.id == id }
+                    if (opportunity == null) Text("Drive unavailable.") else com.example.placeverify.ui.student.AiInterviewResearchScreen(repository, opportunity)
+                }
+            }
         }
 
         composable("resume_studio/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
-            val id=entry.arguments?.getString("opportunityId").orEmpty()
-            SessionGate(repository,"STUDENT",{repository.signOut();navController.navigate("login"){popUpTo(0){inclusive=true}}},redirectToRole) {
-                com.example.placeverify.ui.student.ResumeStudioScreen(repository,id,{navController.popBackStack()})
+            val id = entry.arguments?.getString("opportunityId").orEmpty()
+            SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
+                com.example.placeverify.ui.student.ResumeStudioScreen(repository, id) { navController.popBackStack() }
             }
         }
 
@@ -235,13 +255,9 @@ private fun SessionGate(repository: PlaceVerifyRepository, role: String, onSignO
         message = null
         try {
             val (actualRole, college) = repository.sessionClaims()
-            if (college != null && actualRole != role) { onRoleChanged(actualRole); return@LaunchedEffect }
+            if (actualRole != role) { onRoleChanged(actualRole); return@LaunchedEffect }
             missingCollege = college == null
-            message = when {
-                college == null -> "Your college membership is pending. Ask an administrator to assign it, then retry."
-                actualRole != role -> "Your account is not authorized for this portal. Sign out and sign in again."
-                else -> null
-            }
+            message = if (college == null) "Your college membership is pending. Ask an administrator to assign it, then retry." else null
             authorized = message == null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { message = com.example.placeverify.ui.safeError(e).message }

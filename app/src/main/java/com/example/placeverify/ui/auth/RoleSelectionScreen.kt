@@ -4,8 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,7 +18,7 @@ import com.example.placeverify.ui.theme.DeepNavy
 
 @Composable
 fun RoleSelectionScreen(
-    onRoleSelected: (UserRole) -> Unit,
+    onRoleSelected: (UserRole) -> Unit = {},
     onBackToLogin: () -> Unit
 ) {
     Surface(
@@ -33,7 +33,7 @@ fun RoleSelectionScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Choose Registration Role",
+                text = "Account Access Information",
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Bold
                 ),
@@ -43,29 +43,34 @@ fun RoleSelectionScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Select account type to create your account",
-                style = MaterialTheme.typography.bodyLarge,
+                text = "Students & Placement Officers are added by University Administration and log in using Phone Number & OTP.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
             RoleCard(
-                title = "Student",
-                description = "View reviewed placement announcements, track applications and report concerns.",
-                icon = Icons.Default.School,
-                onClick = { onRoleSelected(UserRole.STUDENT) }
+                title = "Student / Placement Officer Sign In",
+                description = "Sign in directly with Mobile Phone Number + OTP on the main login screen.",
+                icon = Icons.Default.Phone,
+                onClick = onBackToLogin
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text("Placement officer access is assigned by your administrator.", style = MaterialTheme.typography.bodyMedium)
+            RoleCard(
+                title = "Administrator Access",
+                description = "Administrators sign in using Email & Password on the Admin tab of the main login screen.",
+                icon = Icons.Default.AdminPanelSettings,
+                onClick = onBackToLogin
+            )
 
             Spacer(modifier = Modifier.height(28.dp))
 
             TextButton(onClick = onBackToLogin) {
                 Text(
-                    text = "Already have an account? Sign In",
+                    text = "Back to Sign In",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )

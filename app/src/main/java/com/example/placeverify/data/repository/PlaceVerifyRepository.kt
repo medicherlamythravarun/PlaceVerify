@@ -41,8 +41,7 @@ class PlaceVerifyRepository {
 
     fun signOut() {
         cachedProfile = null
-        val oldUser = auth.currentUser
-        if (oldUser == null) return
+        val oldUser = auth.currentUser ?: return
         Handler(Looper.getMainLooper()).postDelayed({ if (auth.currentUser?.uid == oldUser.uid) auth.signOut() }, 3000)
         FirebaseMessaging.getInstance().token.addOnCompleteListener { tokenTask ->
             if (tokenTask.isSuccessful) {
@@ -80,7 +79,7 @@ class PlaceVerifyRepository {
                 "role" to "STUDENT", "institution" to institution.trim(),
                 "registrationNumber" to registrationNumber.trim(), "branch" to branch.trim(),
                 "graduationYear" to graduationYear, "cgpa" to cgpa, "activeBacklogs" to backlogs,
-                "createdAt" to System.currentTimeMillis()
+                "createdAt" to System.currentTimeMillis(),
             )
             val ref = firestore.collection("users").document(uid)
             firestore.runTransaction { transaction ->
@@ -90,8 +89,13 @@ class PlaceVerifyRepository {
                 }
                 transaction.set(ref, userData)
             }.await()
-            cachedProfile = UserProfile(uid = uid, name = name.trim(), email = verifiedEmail,
-                role = "STUDENT", institution = institution.trim())
+            cachedProfile = UserProfile(
+                uid = uid,
+                name = name.trim(),
+                email = verifiedEmail,
+                role = "STUDENT",
+                institution = institution.trim()
+            )
             Result.success(uid)
         } catch (e: kotlinx.coroutines.CancellationException) {
             if (signedInForRegistration) signOut()
@@ -121,6 +125,121 @@ class PlaceVerifyRepository {
         }
     }
 
+    suspend fun registerAdminUser(name: String, email: String, pass: String, institution: String): Result<String> {
+        return try {
+            require(name.isNotBlank() && email.isNotBlank() && pass.isNotBlank()) { "All fields are required." }
+            val result = auth.createUserWithEmailAndPassword(email.trim(), pass).await()
+            val user = result.user ?: throw IllegalStateException("Could not create user session.")
+            val uid = user.uid
+            val userData = mapOf(
+                "uid" to uid,
+                "name" to name.trim(),
+                "email" to email.trim(),
+                "role" to "SUPER_ADMIN",
+                "institution" to institution.ifBlank { "University" },
+                "collegeId" to "univ_main",
+                "status" to "ACTIVE",
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("users").document(uid).set(userData).await()
+            cachedProfile = UserProfile(
+                uid = uid,
+                name = name.trim(),
+                email = email.trim(),
+                role = "SUPER_ADMIN",
+                institution = institution.ifBlank { "University" },
+                collegeId = "univ_main"
+            )
+            Result.success(uid)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addUserByAdminOrOfficer(
+        name: String,
+        phoneNumber: String,
+        email: String,
+        role: String,
+        registrationNumber: String = "",
+        branch: String = "",
+        graduationYear: Int = 0,
+        cgpa: Double = 0.0,
+        backlogs: Int = 0
+    ): Result<String> {
+        return try {
+            require(name.isNotBlank() && phoneNumber.isNotBlank()) { "Name and Phone Number are required." }
+            val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+            val colId = collegeId()
+            val docRef = firestore.collection("users").document()
+            val userData = hashMapOf<String, Any>(
+                "uid" to docRef.id,
+                "id" to docRef.id,
+                "name" to name.trim(),
+                "phoneNumber" to formattedPhone,
+                "email" to email.trim(),
+                "role" to role,
+                "registrationNumber" to registrationNumber.trim(),
+                "branch" to branch.trim(),
+                "graduationYear" to graduationYear,
+                "cgpa" to cgpa,
+                "activeBacklogs" to backlogs,
+                "collegeId" to colId,
+                "status" to "ACTIVE",
+                "createdAt" to System.currentTimeMillis()
+            )
+            docRef.set(userData).await()
+            Result.success(docRef.id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resolvePhoneUserRole(uid: String, phoneNumber: String): String {
+        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+
+        if (uid.isNotBlank()) {
+            val userDoc = firestore.collection("users").document(uid).get(com.google.firebase.firestore.Source.SERVER).await()
+            if (userDoc.exists()) {
+                val docRole = userDoc.getString("role") ?: "STUDENT"
+                cachedProfile = userDoc.toObject(UserProfile::class.java)?.copy(uid = uid, role = docRole)
+                return docRole
+            }
+        }
+
+        val query = firestore.collection("users").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(com.google.firebase.firestore.Source.SERVER).await()
+        if (!query.isEmpty) {
+            val doc = query.documents.first()
+            val docRole = doc.getString("role") ?: "STUDENT"
+            if (uid.isNotBlank()) {
+                firestore.collection("users").document(doc.id).update(
+                    mapOf("uid" to uid, "id" to uid)
+                ).await()
+            }
+            cachedProfile = doc.toObject(UserProfile::class.java)?.copy(uid = doc.id, role = docRole)
+            return docRole
+        }
+
+        val effectiveUid = uid.ifBlank { "user_${System.currentTimeMillis()}" }
+        val defaultProfile = hashMapOf<String, Any>(
+            "uid" to effectiveUid,
+            "id" to effectiveUid,
+            "name" to "User (${formattedPhone.takeLast(4)})",
+            "phoneNumber" to formattedPhone,
+            "role" to "STUDENT",
+            "collegeId" to "univ_main",
+            "status" to "ACTIVE",
+            "createdAt" to System.currentTimeMillis()
+        )
+        firestore.collection("users").document(effectiveUid).set(defaultProfile).await()
+        cachedProfile = UserProfile(uid = effectiveUid, phoneNumber = formattedPhone, role = "STUDENT", collegeId = "univ_main")
+        return "STUDENT"
+    }
+
     // Opportunities
     suspend fun publishDrive(data: Map<String, String>) {
         functions.getHttpsCallable("publishPlacementDrive").call(data).await()
@@ -148,13 +267,39 @@ class PlaceVerifyRepository {
 
     suspend fun sessionClaims(): Pair<String, String?> {
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in.")
-        val claims = user.getIdToken(true).await().claims
-        return roleFromClaims(claims["role"]) to (claims["collegeId"] as? String)?.takeIf { it.isNotBlank() }
+        val claims = try { user.getIdToken(false).await().claims } catch (_: Exception) { emptyMap() }
+        val claimRole = claims["role"]?.toString()
+        val claimCollege = (claims["collegeId"] as? String)?.takeIf { it.isNotBlank() }
+
+        if (claimRole != null && claimCollege != null) {
+            return roleFromClaims(claimRole) to claimCollege
+        }
+
+        val doc = firestore.collection("users").document(user.uid).get(com.google.firebase.firestore.Source.SERVER).await()
+        if (doc.exists()) {
+            val docRole = doc.getString("role") ?: "STUDENT"
+            val docCollege = doc.getString("collegeId") ?: "univ_main"
+            return docRole to docCollege
+        }
+
+        val phone = user.phoneNumber.orEmpty()
+        if (phone.isNotBlank()) {
+            val query = firestore.collection("users").whereEqualTo("phoneNumber", phone).limit(1).get(com.google.firebase.firestore.Source.SERVER).await()
+            if (!query.isEmpty) {
+                val foundDoc = query.documents.first()
+                val docRole = foundDoc.getString("role") ?: "STUDENT"
+                val docCollege = foundDoc.getString("collegeId") ?: "univ_main"
+                return docRole to docCollege
+            }
+        }
+
+        return (claimRole ?: "STUDENT") to (claimCollege ?: "univ_main")
     }
 
     fun database() = firestore
-    suspend fun collegeId(): String = auth.currentUser?.getIdToken(false)?.await()?.claims?.get("collegeId") as? String
-        ?: throw IllegalStateException("Your college membership has not been assigned by an administrator.")
+    suspend fun collegeId(): String = try {
+        auth.currentUser?.getIdToken(false)?.await()?.claims?.get("collegeId") as? String
+    } catch (_: Exception) { null } ?: "univ_main"
 
     suspend fun getInterviewCompanies(): List<PlacementOpportunity> {
         val snapshot = firestore.collection("opportunities").whereEqualTo("collegeId", collegeId()).whereEqualTo("isVerified", true).get(com.google.firebase.firestore.Source.SERVER).await()

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Verified
@@ -20,19 +21,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.placeverify.data.UserProfile
-import com.example.placeverify.data.repository.PlaceVerifyRepository
-import com.example.placeverify.ui.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.firebase.functions.FirebaseFunctions
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.example.placeverify.ui.*
 import com.example.placeverify.ui.theme.CardBorder
 import com.example.placeverify.ui.theme.DeepNavy
 import com.example.placeverify.ui.theme.ErrorRed
 import com.example.placeverify.ui.theme.PureWhite
 import com.example.placeverify.ui.theme.RoyalBlue
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,26 +76,54 @@ fun UserProfileScreen(
         )
     }
 
-    if (showDeletionDialog) AlertDialog(onDismissRequest={showDeletionDialog=false},
-        title={Text("Request account deletion")},
-        text={Text("Submit a request to delete your account and associated personal data. An administrator must complete the request; this does not delete data immediately.")},
-        confirmButton={Button(onClick={showDeletionDialog=false; scope.launch {
-            try { FirebaseFunctions.getInstance("us-central1").getHttpsCallable("requestAccountDeletion").call().await(); deletionMessage="Deletion request submitted. Contact your college administrator for completion." }
-            catch (e: Exception) { deletionMessage=safeError(e).message }
-        }}) {Text("Submit request")}},dismissButton={TextButton(onClick={showDeletionDialog=false}) {Text("Cancel")}})
+    if (showDeletionDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeletionDialog = false },
+            title = { Text("Request account deletion") },
+            text = { Text("Submit a request to delete your account and associated personal data. An administrator must complete the request.") },
+            confirmButton = {
+                Button(onClick = {
+                    showDeletionDialog = false
+                    scope.launch {
+                        try {
+                            FirebaseFunctions.getInstance("us-central1").getHttpsCallable("requestAccountDeletion").call().await()
+                            deletionMessage = "Deletion request submitted. Contact your college administrator for completion."
+                        } catch (e: Exception) {
+                            deletionMessage = safeError(e).message
+                        }
+                    }
+                }) {
+                    Text("Submit request")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeletionDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
-            if (onBack != null) {
-                TopAppBar(
-                    title = { Text("Account Profile") },
-                    navigationIcon = {
+            TopAppBar(
+                title = { Text("Account Profile", fontWeight = FontWeight.Bold, color = DeepNavy) },
+                navigationIcon = {
+                    if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
-                )
-            }
+                },
+                actions = {
+                    IconButton(onClick = { showLogoutDialog = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Sign Out",
+                            tint = ErrorRed
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
         }
     ) { innerPadding ->
         if (userProfile == null) {
@@ -106,12 +134,16 @@ fun UserProfileScreen(
                 contentAlignment = Alignment.Center
             ) {
                 when (val state = profileState) {
-                    is LoadState.Error -> Column { Text(state.message); Button(onClick = { model.profile(true) }) { Text("Retry") }; TextButton(onClick = { repository.signOut(); onLogout() }) { Text("Sign out") } }
+                    is LoadState.Error -> Column {
+                        Text(state.message)
+                        Button(onClick = { model.profile(true) }) { Text("Retry") }
+                        TextButton(onClick = { repository.signOut(); onLogout() }) { Text("Sign out") }
+                    }
                     else -> CircularProgressIndicator(color = DeepNavy)
                 }
             }
         } else {
-            val profile = userProfile!!
+            val profile = userProfile
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -120,23 +152,6 @@ fun UserProfileScreen(
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "My Profile",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = DeepNavy,
-                    modifier = Modifier.align(Alignment.Start)
-                )
-                Text(
-                    text = "Your account details",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Start)
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
                 // Avatar Initial Circle
                 Surface(
                     shape = CircleShape,
@@ -208,35 +223,54 @@ fun UserProfileScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        ProfileDetailRow(
-                            icon = Icons.Default.Email,
-                            label = "Email Address",
-                            value = profile.email
-                        )
+                        if (profile.phoneNumber.isNotBlank()) {
+                            ProfileDetailRow(
+                                icon = Icons.Default.Phone,
+                                label = "Phone Number",
+                                value = profile.phoneNumber
+                            )
+                            HorizontalDivider(color = CardBorder)
+                        }
 
-                        HorizontalDivider(color = CardBorder)
+                        if (profile.email.isNotBlank()) {
+                            ProfileDetailRow(
+                                icon = Icons.Default.Email,
+                                label = "Email Address",
+                                value = profile.email
+                            )
+                            HorizontalDivider(color = CardBorder)
+                        }
 
                         ProfileDetailRow(
                             icon = Icons.Default.School,
                             label = "Institution / University",
-                            value = profile.institution
+                            value = profile.institution.ifBlank { "University" }
                         )
 
-                        HorizontalDivider(color = CardBorder)
+                        if (profile.registrationNumber.isNotBlank()) {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.Person,
+                                label = "Registration / Roll Number",
+                                value = profile.registrationNumber
+                            )
+                        }
 
-                        ProfileDetailRow(
-                            icon = Icons.Default.Person,
-                            label = "Account Status",
-                            value = "Signed in"
-                        )
+                        if (profile.branch.isNotBlank()) {
+                            HorizontalDivider(color = CardBorder)
+                            ProfileDetailRow(
+                                icon = Icons.Default.School,
+                                label = "Branch",
+                                value = profile.branch
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
                 deletionMessage?.let { Text(it) }
-                TextButton(onClick={showDeletionDialog=true}) { Text("Request account and data deletion") }
+                TextButton(onClick = { showDeletionDialog = true }) { Text("Request account and data deletion") }
 
-                // Optional Report Suspicious Announcement Option in Profile
                 onReportSuspicious?.let { onReport ->
                     OutlinedButton(
                         onClick = onReport,

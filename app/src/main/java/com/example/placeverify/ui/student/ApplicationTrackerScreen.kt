@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.placeverify.data.ApplicationItem
 import com.example.placeverify.ui.theme.DeepNavy
 import com.example.placeverify.ui.theme.SuccessGreen
@@ -21,7 +20,7 @@ import com.example.placeverify.ui.theme.WarningAmber
 
 @Composable
 fun ApplicationTrackerScreen(
-    applications: List<ApplicationItem>
+    applications: List<ApplicationItem>,
 ) {
     Column(
         modifier = Modifier

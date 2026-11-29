@@ -10,8 +10,15 @@ data class UserProfile(
     val uid: String = "",
     val name: String = "",
     val email: String = "",
+    val phoneNumber: String = "",
     val role: String = "STUDENT",
-    val institution: String = ""
+    val institution: String = "",
+    val registrationNumber: String = "",
+    val branch: String = "",
+    val graduationYear: Int = 0,
+    val cgpa: Double = 0.0,
+    val activeBacklogs: Int = 0,
+    val collegeId: String = "univ_main",
 )
 
 data class DriveCriteria(val branches: List<String> = emptyList(), val minimumCgpa: Double? = null, val graduationYear: Int? = null, val maxBacklogs: Int? = null)

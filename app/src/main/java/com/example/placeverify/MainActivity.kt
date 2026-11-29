@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         notificationRoute = intent?.getStringExtra("notificationRoute") ?: intent?.getStringExtra("route")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("placement_updates", "Placement updates", NotificationManager.IMPORTANCE_DEFAULT))
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if ((Build.VERSION.SDK_INT >= 33) && (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED))
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         FirebaseAuth.getInstance().addAuthStateListener(authListener)
         enableEdgeToEdge()
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
             PlaceVerifyTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.background
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.background,
                 ) {
                     PlaceVerifyNavGraph(notificationRoute) { notificationRoute = null }
                 }
