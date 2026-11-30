@@ -51,49 +51,45 @@ fun StudentDashboardScreen(
             .background(OffWhiteBg)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Hero Banner Header
+        // Stylish Full-Width White Compact Student Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = DeepNavy),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Placement Dashboard",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = DarkCharcoal
+                    )
+                    Text(
+                        text = "Verified campus drives & active applications",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlateGray
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PrimaryAmberYellow
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = RoyalBlue.copy(alpha = 0.25f)
-                        ) {
-                            Text(
-                                text = "Campus Student Hub",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = PureWhite
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Placement Dashboard",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PureWhite
-                        )
-                        Text(
-                            text = "Verified recruitment intelligence & active placement drives",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.8f)
-                        )
-                    }
+                    Text(
+                        text = "STUDENT",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = DarkCharcoal
+                    )
                 }
             }
         }
@@ -108,7 +104,7 @@ fun StudentDashboardScreen(
                 value = opportunities.size.toString(),
                 icon = Icons.Default.Work,
                 bgColor = SoftBlueBg,
-                accentColor = RoyalBlue,
+                accentColor = DarkCharcoal,
                 modifier = Modifier.weight(1f),
                 onClick = onNavigateToDrives
             )
@@ -151,23 +147,23 @@ fun StudentDashboardScreen(
                 Text(
                     text = "Featured Campus Drives",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = DeepNavy
+                    color = DarkCharcoal
                 )
                 Text(
                     text = "Verified company recruitment opportunities",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MutedSlateGray
                 )
             }
 
             TextButton(onClick = onNavigateToDrives) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("View All", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                    Text("View All", color = DarkCharcoal, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = RoyalBlue,
+                        tint = DarkCharcoal,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -181,7 +177,7 @@ fun StudentDashboardScreen(
                 colors = CardDefaults.cardColors(containerColor = PureWhite)
             ) {
                 Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text("No placement drives posted yet.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text("No placement drives posted yet.", style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray)
                 }
             }
         } else {
@@ -204,11 +200,11 @@ private fun DashboardStatChip(
 ) {
     Card(
         modifier = modifier
-            .border(1.dp, CardBorder.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite.copy(alpha = 0.92f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -218,21 +214,21 @@ private fun DashboardStatChip(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(bgColor),
+                    .background(SoftYellowSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = label, tint = accentColor, modifier = Modifier.size(18.dp))
+                Icon(imageVector = icon, contentDescription = label, tint = DarkCharcoal, modifier = Modifier.size(18.dp))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = DeepNavy
+                color = DarkCharcoal
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
+                color = MutedSlateGray
             )
         }
     }

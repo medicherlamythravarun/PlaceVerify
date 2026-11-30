@@ -60,6 +60,7 @@ internal fun Context.findActivity(): Activity? {
 }
 
 sealed class StudentTab(val route: String, val title: String, val icon: ImageVector) {
+    object Menu : StudentTab("menu", "Menu", Icons.Default.Menu)
     object Dashboard : StudentTab("dashboard", "Dashboard", Icons.Default.GridView)
     object Home : StudentTab("home", "Drives", Icons.Default.Work)
     object Saved : StudentTab("saved", "Saved", Icons.Default.Bookmark)
@@ -69,7 +70,6 @@ sealed class StudentTab(val route: String, val title: String, val icon: ImageVec
     object Registrations : StudentTab("registrations", "Registrations", Icons.Default.HowToReg)
     object Company : StudentTab("company", "Company", Icons.Default.Apartment)
     object Interview : StudentTab("interview", "Interview", Icons.Default.Psychology)
-    object Menu : StudentTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,13 +107,13 @@ fun StudentMainScreen(
         DrawerMenuItem("notifications", "Notifications", Icons.Default.Notifications)
     )
 
-    // Floating pill bottom navigation tabs matching the reference UI layout
+    // Left-most Menu button in bottom navigation bar
     val bottomTabs = listOf(
+        StudentTab.Menu,
         StudentTab.Dashboard,
         StudentTab.Home,
         StudentTab.Applications,
-        StudentTab.Saved,
-        StudentTab.Notifications
+        StudentTab.Saved
     )
     val repository = remember { PlaceVerifyRepository() }
 
@@ -211,11 +211,6 @@ fun StudentMainScreen(
                             color = DarkCharcoal
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = { isDrawerOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
-                        }
-                    },
                     actions = {
                         IconButton(onClick = { selectedTab = StudentTab.Notifications }) {
                             BadgedBox(
@@ -236,7 +231,6 @@ fun StudentMainScreen(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = PrimaryAmberYellow,
                         titleContentColor = DarkCharcoal,
-                        navigationIconContentColor = DarkCharcoal,
                         actionIconContentColor = DarkCharcoal
                     )
                 )
@@ -253,7 +247,11 @@ fun StudentMainScreen(
                     },
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
-                        selectedTab = tab
+                        if (tab == StudentTab.Menu) {
+                            isDrawerOpen = true
+                        } else {
+                            selectedTab = tab
+                        }
                     }
                 )
             }

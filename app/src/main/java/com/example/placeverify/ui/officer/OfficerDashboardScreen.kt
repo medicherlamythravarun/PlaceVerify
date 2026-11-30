@@ -44,49 +44,45 @@ fun OfficerDashboardScreen(
             .background(OffWhiteBg)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Officer Hero Header Banner
+        // Stylish Full-Width White Compact Hero Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = DeepNavy),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Officer Control Hub",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = DarkCharcoal
+                    )
+                    Text(
+                        text = "Manage campus placement drives & verification requests",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlateGray
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PrimaryAmberYellow
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = RoyalBlue.copy(alpha = 0.25f)
-                        ) {
-                            Text(
-                                text = "Placement Officer Portal",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = PureWhite
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Officer Control Hub",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PureWhite
-                        )
-                        Text(
-                            text = "Manage campus placement drives, registrations & verification requests",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.8f)
-                        )
-                    }
+                    Text(
+                        text = "OFFICER",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = DarkCharcoal
+                    )
                 }
             }
         }
@@ -101,7 +97,7 @@ fun OfficerDashboardScreen(
                 value = opportunities.size.toString(),
                 icon = Icons.Default.Work,
                 bgColor = SoftBlueBg,
-                accentColor = RoyalBlue,
+                accentColor = DarkCharcoal,
                 modifier = Modifier.weight(1f),
                 onClick = onNavigateToDrives
             )
@@ -125,7 +121,7 @@ fun OfficerDashboardScreen(
             )
         }
 
-        // Active Drives Overview
+        // Active Drives Overview Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -135,23 +131,23 @@ fun OfficerDashboardScreen(
                 Text(
                     text = "Recent Campus Drives",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = DeepNavy
+                    color = DarkCharcoal
                 )
                 Text(
                     text = "Published recruitment announcements",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MutedSlateGray
                 )
             }
 
             TextButton(onClick = onNavigateToDrives) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("View All", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                    Text("View All", color = DarkCharcoal, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = RoyalBlue,
+                        tint = DarkCharcoal,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -165,7 +161,7 @@ fun OfficerDashboardScreen(
                 colors = CardDefaults.cardColors(containerColor = PureWhite)
             ) {
                 Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text("No drives currently posted.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text("No drives currently posted.", style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray)
                 }
             }
         } else {
@@ -173,6 +169,7 @@ fun OfficerDashboardScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
                         .clickable(onClick = onNavigateToDrives),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = PureWhite),
@@ -181,7 +178,7 @@ fun OfficerDashboardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -189,18 +186,18 @@ fun OfficerDashboardScreen(
                             Text(
                                 text = opp.companyName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = DeepNavy
+                                color = DarkCharcoal
                             )
                             Text(
                                 text = opp.title,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
+                                color = DarkCharcoal
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Package: ${opp.ctc} · Deadline: ${opp.deadline}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = MutedSlateGray
                             )
                         }
 
@@ -252,98 +249,35 @@ private fun MetricStatChip(
 ) {
     Card(
         modifier = modifier
-            .border(1.dp, CardBorder.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite.copy(alpha = 0.92f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(bgColor),
+                    .background(SoftYellowSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = label, tint = accentColor, modifier = Modifier.size(18.dp))
+                Icon(imageVector = icon, contentDescription = label, tint = DarkCharcoal, modifier = Modifier.size(18.dp))
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = DeepNavy
+                color = DarkCharcoal
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfficerActionCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    bgColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bgColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(imageVector = icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(22.dp))
-                }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = TextSecondary.copy(alpha = 0.5f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = DeepNavy
-            )
-
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 2
+                color = MutedSlateGray
             )
         }
     }

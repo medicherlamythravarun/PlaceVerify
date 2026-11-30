@@ -35,6 +35,7 @@ import com.example.placeverify.ui.student.findActivity
 import com.example.placeverify.ui.theme.*
 
 sealed class OfficerTab(val route: String, val title: String, val icon: ImageVector) {
+    object Menu : OfficerTab("menu", "Menu", Icons.Default.Menu)
     object Dashboard : OfficerTab("dashboard", "Dashboard", Icons.Default.GridView)
     object Drives : OfficerTab("drives", "Drives", Icons.Default.Work)
     object Post : OfficerTab("post", "Post Drive", Icons.Default.AddCircle)
@@ -74,10 +75,11 @@ fun OfficerMainScreen(
         DrawerMenuItem("eligibility", "Student Eligibility", Icons.Default.School)
     )
 
+    // Left-most Menu button in bottom navigation bar
     val bottomTabs = listOf(
+        OfficerTab.Menu,
         OfficerTab.Dashboard,
-        OfficerTab.Drives,
-        OfficerTab.Registrations
+        OfficerTab.Drives
     )
 
     val repository = remember { PlaceVerifyRepository() }
@@ -158,15 +160,15 @@ fun OfficerMainScreen(
                             color = DarkCharcoal
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = { isDrawerOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
+                    actions = {
+                        IconButton(onClick = onNavigateToProfile) {
+                            Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = DarkCharcoal)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = PrimaryAmberYellow,
                         titleContentColor = DarkCharcoal,
-                        navigationIconContentColor = DarkCharcoal
+                        actionIconContentColor = DarkCharcoal
                     )
                 )
             },
@@ -181,8 +183,12 @@ fun OfficerMainScreen(
                     },
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
-                        if (tab == OfficerTab.Post) editingDraftId = null
-                        selectedTab = tab
+                        if (tab == OfficerTab.Menu) {
+                            isDrawerOpen = true
+                        } else {
+                            if (tab == OfficerTab.Post) editingDraftId = null
+                            selectedTab = tab
+                        }
                     }
                 )
             }
@@ -204,6 +210,7 @@ fun OfficerMainScreen(
                     is OfficerTab.Post -> key(editingDraftId) { CreateAnnouncementScreen(draftId = editingDraftId, onPostSuccess = { editingDraftId = null; model.opportunities(student = false, force = true); selectedTab = OfficerTab.Drives }) }
                     is OfficerTab.Reports -> LoadContent(reports, { model.reports(force = true) }) { OfficerReportsScreen(it) }
                     is OfficerTab.Eligibility -> StudentEligibilityScreen()
+                    is OfficerTab.Menu -> Unit
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,13 +41,13 @@ import com.example.placeverify.ui.student.findActivity
 import com.example.placeverify.ui.theme.*
 
 sealed class AdminTab(val route: String, val title: String, val icon: ImageVector) {
+    object Menu : AdminTab("menu", "Menu", Icons.Default.Menu)
     object Dashboard : AdminTab("dashboard", "Dashboard", Icons.Default.GridView)
-    object Verifications : AdminTab("verifications", "Verifications", Icons.Default.VerifiedUser)
+    object Verifications : AdminTab("verifications", "Drives", Icons.Default.Work)
     object Users : AdminTab("users", "Users", Icons.Default.People)
     object Membership : AdminTab("membership", "Membership", Icons.Default.AdminPanelSettings)
     object Registry : AdminTab("registry", "Registry", Icons.Default.Domain)
     object Misinformation : AdminTab("misinformation", "Scam Shield", Icons.Default.GppBad)
-    object Menu : AdminTab("menu", "Menu", Icons.Default.Menu)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,6 +80,7 @@ fun AdminMainScreen(
         DrawerMenuItem("misinformation", "Scam Shield Reports", Icons.Default.GppBad)
     )
 
+    // Left-most Menu button in bottom navigation bar
     val bottomTabs = listOf(
         AdminTab.Menu,
         AdminTab.Dashboard,
@@ -156,15 +158,15 @@ fun AdminMainScreen(
                             color = DarkCharcoal
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = { isDrawerOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = DarkCharcoal)
+                    actions = {
+                        IconButton(onClick = onNavigateToProfile) {
+                            Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = DarkCharcoal)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = PrimaryAmberYellow,
                         titleContentColor = DarkCharcoal,
-                        navigationIconContentColor = DarkCharcoal
+                        actionIconContentColor = DarkCharcoal
                     )
                 )
             },
