@@ -2,13 +2,18 @@ package com.example.placeverify.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.placeverify.data.*
 import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.example.placeverify.ui.components.PVSquareLoader
+import com.example.placeverify.ui.theme.*
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -20,7 +25,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 sealed interface LoadState<out T> {
     data object Loading : LoadState<Nothing>
@@ -82,15 +86,13 @@ class PortalViewModel : ViewModel() {
         if (!force && oppJob?.isActive == true) return
         oppJob?.cancel()
         oppJob = viewModelScope.launch(Dispatchers.IO) {
-            _opportunities.value = LoadState.Loading
+            if (_opportunities.value !is LoadState.Success) {
+                _opportunities.value = LoadState.Loading
+            }
             repo.getOpportunitiesFlow(student)
                 .catch { e -> _opportunities.value = safeError(e) }
                 .collect { list ->
-                    val updatedList = if (student) {
-                        val saved = try { repo.savedPlacementIds() } catch (_: Exception) { emptySet() }
-                        list.map { it.copy(isSaved = it.id in saved) }
-                    } else list
-                    _opportunities.value = if (updatedList.isEmpty()) LoadState.Empty else LoadState.Success(updatedList)
+                    _opportunities.value = if (list.isEmpty()) LoadState.Empty else LoadState.Success(list)
                 }
         }
     }
@@ -99,7 +101,9 @@ class PortalViewModel : ViewModel() {
         if (!force && appJob?.isActive == true) return
         appJob?.cancel()
         appJob = viewModelScope.launch(Dispatchers.IO) {
-            _applications.value = LoadState.Loading
+            if (_applications.value !is LoadState.Success) {
+                _applications.value = LoadState.Loading
+            }
             repo.getApplicationsFlow()
                 .catch { e -> _applications.value = safeError(e) }
                 .collect { list ->
@@ -112,7 +116,9 @@ class PortalViewModel : ViewModel() {
         if (!force && notifJob?.isActive == true) return
         notifJob?.cancel()
         notifJob = viewModelScope.launch(Dispatchers.IO) {
-            _notifications.value = LoadState.Loading
+            if (_notifications.value !is LoadState.Success) {
+                _notifications.value = LoadState.Loading
+            }
             repo.getNotificationsFlow()
                 .catch { e -> _notifications.value = safeError(e) }
                 .collect { list ->
@@ -125,7 +131,9 @@ class PortalViewModel : ViewModel() {
         if (!force && reportJob?.isActive == true) return
         reportJob?.cancel()
         reportJob = viewModelScope.launch(Dispatchers.IO) {
-            _reports.value = LoadState.Loading
+            if (_reports.value !is LoadState.Success) {
+                _reports.value = LoadState.Loading
+            }
             repo.getReportsFlow()
                 .catch { e -> _reports.value = safeError(e) }
                 .collect { list ->
@@ -138,7 +146,9 @@ class PortalViewModel : ViewModel() {
         if (!force && requestJob?.isActive == true) return
         requestJob?.cancel()
         requestJob = viewModelScope.launch(Dispatchers.IO) {
-            _requests.value = LoadState.Loading
+            if (_requests.value !is LoadState.Success) {
+                _requests.value = LoadState.Loading
+            }
             repo.getRequestsFlow()
                 .catch { e -> _requests.value = safeError(e) }
                 .collect { list ->
@@ -163,12 +173,20 @@ class PortalViewModel : ViewModel() {
 @Composable
 fun <T> LoadContent(state: LoadState<List<T>>, onRetry: () -> Unit, content: @Composable (List<T>) -> Unit) {
     when (state) {
-        LoadState.Loading -> Column(Modifier.padding(16.dp)) { CircularProgressIndicator() }
+        LoadState.Loading -> PVSquareLoader()
         LoadState.Empty -> content(emptyList())
         is LoadState.Success -> content(state.data)
-        is LoadState.Error -> Column(Modifier.padding(16.dp)) {
-            Text(state.message, color = MaterialTheme.colorScheme.error)
-            Button(onClick = onRetry) { Text("Retry") }
+        is LoadState.Error -> Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)) {
+                Text("Retry", color = Color.White, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

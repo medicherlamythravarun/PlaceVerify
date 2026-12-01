@@ -31,7 +31,6 @@ fun OfficerDashboardScreen(
     reports: List<MisinformationReport>,
     onNavigateToDrives: () -> Unit,
     onNavigateToPostDrive: () -> Unit,
-    onNavigateToRegistrations: () -> Unit,
     onNavigateToReports: () -> Unit,
     onNavigateToEligibility: () -> Unit,
     onProfileClick: () -> Unit
@@ -111,7 +110,7 @@ fun OfficerDashboardScreen(
                 onClick = onNavigateToReports
             )
             MetricStatChip(
-                label = "Eligibility",
+                label = "Student Directory",
                 value = "Active",
                 icon = Icons.Default.School,
                 bgColor = SoftGreenBg,

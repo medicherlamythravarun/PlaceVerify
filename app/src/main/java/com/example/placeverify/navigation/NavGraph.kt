@@ -23,6 +23,7 @@ import com.example.placeverify.ui.profile.UserProfileScreen
 import com.example.placeverify.ui.student.OpportunityDetailScreen
 import com.example.placeverify.ui.student.ReportSuspiciousScreen
 import com.example.placeverify.ui.student.StudentMainScreen
+import com.example.placeverify.ui.student.StudentTab
 
 @Composable
 fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteConsumed: () -> Unit = {}) {
@@ -134,9 +135,28 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
             )
         }
 
-        composable("student_main") {
+        composable(
+            route = "student_main?tab={tab}&id={id}",
+            arguments = listOf(
+                navArgument("tab") { type = NavType.StringType; defaultValue = "dashboard" },
+                navArgument("id") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { backStackEntry ->
+            val tabStr = backStackEntry.arguments?.getString("tab") ?: "dashboard"
+            val driveId = backStackEntry.arguments?.getString("id") ?: ""
+            val initialTab = when (tabStr) {
+                "interview" -> StudentTab.Interview
+                "resume" -> StudentTab.Resume
+                "home" -> StudentTab.Home
+                "applications" -> StudentTab.Applications
+                "notifications" -> StudentTab.Notifications
+                else -> StudentTab.Dashboard
+            }
+
             SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
                 StudentMainScreen(
+                    initialTab = initialTab,
+                    initialDriveId = driveId,
                     onNavigateToDetail = { oppId ->
                         navController.navigate("opportunity_detail/$oppId")
                     },
@@ -204,31 +224,14 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
                 catch (e: Exception) { state = com.example.placeverify.ui.safeError(e) }
             }
             com.example.placeverify.ui.LoadContent(state, { attempt++ }) { opps ->
-                OpportunityDetailScreen(opportunityId, opps, { navController.popBackStack() }, { id -> navController.navigate("interview_research/$id") }, { }, { id -> navController.navigate("resume_studio/$id") })
-            }
-        }
-
-        composable("interview_research/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
-            val id = entry.arguments?.getString("opportunityId").orEmpty()
-            var items by remember(id) { mutableStateOf<List<PlacementOpportunity>?>(null) }
-            var loadError by remember(id) { mutableStateOf<String?>(null) }
-            LaunchedEffect(id) { try { items = repository.getOpportunities() } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { loadError = com.example.placeverify.ui.safeError(e).message } }
-            Column {
-                TextButton(onClick = { navController.popBackStack() }) { Text("Back") }
-                val currentItems = items
-                if (loadError != null) Text(loadError!!)
-                else if (currentItems == null) CircularProgressIndicator()
-                else {
-                    val opportunity = currentItems.find { it.id == id }
-                    if (opportunity == null) Text("Drive unavailable.") else com.example.placeverify.ui.student.AiInterviewResearchScreen(repository, opportunity)
-                }
-            }
-        }
-
-        composable("resume_studio/{opportunityId}", arguments = listOf(navArgument("opportunityId") { type = NavType.StringType })) { entry ->
-            val id = entry.arguments?.getString("opportunityId").orEmpty()
-            SessionGate(repository, "STUDENT", { repository.signOut(); navController.navigate("login") { popUpTo(0) { inclusive = true } } }, redirectToRole) {
-                com.example.placeverify.ui.student.ResumeStudioScreen(repository, id) { navController.popBackStack() }
+                OpportunityDetailScreen(
+                    opportunityId = opportunityId,
+                    opportunities = opps,
+                    onBack = { navController.popBackStack() },
+                    onPrepare = { id -> navController.navigate("student_main?tab=interview&id=$id") },
+                    onApply = { },
+                    onResume = { id -> navController.navigate("student_main?tab=resume&id=$id") }
+                )
             }
         }
 

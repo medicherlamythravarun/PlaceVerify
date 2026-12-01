@@ -15,6 +15,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.ui.theme.*
 
+// Material Design 3 Soft UI Bevel Highlight Border Brush
+val Card3DBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color(0xFFFFFFFF),       // Crisp Top Light Highlight
+        Color(0xFFF1F5F9),       // Soft Neutral Mid-tone
+        Color(0xFFE2E8F0)        // Subtle Bottom Shadow Outline
+    )
+)
+
 val LiquidNavyGradient = Brush.linearGradient(
     colors = listOf(DarkCharcoal, Color(0xFF1E293B), DarkCharcoal)
 )
@@ -24,7 +33,7 @@ val LiquidBlueGradient = Brush.linearGradient(
 )
 
 val LiquidGlassBackdrop = Brush.verticalGradient(
-    colors = listOf(PrimaryAmberYellow, PrimaryAmberYellow)
+    colors = listOf(OffWhiteBg, OffWhiteBg)
 )
 
 val GlassBorderBrush = Brush.linearGradient(
@@ -42,7 +51,7 @@ fun Modifier.liquidGlassCard(
 ) = this
     .clip(shape)
     .background(backgroundColor)
-    .border(1.dp, borderColor, shape)
+    .border(1.dp, Card3DBorderBrush, shape)
 
 @Composable
 fun GlassCard(
@@ -50,14 +59,15 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(20.dp),
     backgroundColor: Color = PureWhite,
     borderColor: Color = CardBorder,
-    elevation: Dp = 2.dp,
+    elevation: Dp = 4.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = modifier.border(1.dp, borderColor, shape),
+        modifier = modifier.border(1.dp, Card3DBorderBrush, shape),
         shape = shape,
         color = backgroundColor,
-        shadowElevation = elevation
+        shadowElevation = elevation,
+        tonalElevation = 1.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp)

@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Psychology
@@ -40,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
 import com.example.placeverify.ui.components.DrawerMenuItem
@@ -63,23 +62,24 @@ sealed class StudentTab(val route: String, val title: String, val icon: ImageVec
     object Menu : StudentTab("menu", "Menu", Icons.Default.Menu)
     object Dashboard : StudentTab("dashboard", "Dashboard", Icons.Default.GridView)
     object Home : StudentTab("home", "Drives", Icons.Default.Work)
-    object Saved : StudentTab("saved", "Saved", Icons.Default.Bookmark)
     object Applications : StudentTab("applications", "Applications", Icons.AutoMirrored.Filled.Assignment)
     object Notifications : StudentTab("notifications", "Alerts", Icons.Default.Notifications)
     object Resume : StudentTab("resume", "Resume", Icons.Default.Description)
-    object Registrations : StudentTab("registrations", "Registrations", Icons.Default.HowToReg)
-    object Company : StudentTab("company", "Company", Icons.Default.Apartment)
     object Interview : StudentTab("interview", "Interview", Icons.Default.Psychology)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentMainScreen(
-    onNavigateToDetail: (String) -> Unit,
-    onNavigateToProfile: () -> Unit,
+    initialTab: StudentTab = StudentTab.Dashboard,
+    initialDriveId: String = "",
+    onNavigateToDetail: (String) -> Unit = {},
+    onNavigateToProfile: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
-    var selectedTab by remember { mutableStateOf<StudentTab>(StudentTab.Dashboard) }
+    var selectedTab by remember(initialTab) { mutableStateOf<StudentTab>(initialTab) }
+    var activeNonDashboardTab by remember(initialTab) { mutableStateOf<StudentTab>(if (initialTab != StudentTab.Dashboard && initialTab != StudentTab.Menu) initialTab else StudentTab.Home) }
+    var currentDriveId by remember(initialDriveId) { mutableStateOf(initialDriveId) }
     var legacyInterview by remember { mutableStateOf(value = false) }
     var showExitDialog by remember { mutableStateOf(value = false) }
     var isDrawerOpen by remember { mutableStateOf(value = false) }
@@ -99,24 +99,19 @@ fun StudentMainScreen(
         DrawerMenuItem("dashboard", "Dashboard Hub", Icons.Default.GridView),
         DrawerMenuItem("home", "Placement Drives", Icons.Default.Work),
         DrawerMenuItem("applications", "My Applications", Icons.AutoMirrored.Filled.Assignment),
-        DrawerMenuItem("saved", "Saved Opportunities", Icons.Default.Bookmark),
         DrawerMenuItem("interview", "AI Interview Prep", Icons.Default.Psychology),
         DrawerMenuItem("resume", "Resume Studio", Icons.Default.Description),
-        DrawerMenuItem("company", "Company Registry", Icons.Default.Apartment),
-        DrawerMenuItem("registrations", "Campus Registrations", Icons.Default.HowToReg),
         DrawerMenuItem("notifications", "Notifications", Icons.Default.Notifications)
     )
 
-    // Left-most Menu button in bottom navigation bar
-    val bottomTabs = listOf(
-        StudentTab.Menu,
-        StudentTab.Dashboard,
-        StudentTab.Home,
-        StudentTab.Applications,
-        StudentTab.Saved
-    )
-    val repository = remember { PlaceVerifyRepository() }
+    // Dynamically track the current active non-dashboard page for the right bottom nav slot
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != StudentTab.Dashboard && selectedTab != StudentTab.Menu) {
+            activeNonDashboardTab = selectedTab
+        }
+    }
 
+    val repository = remember { PlaceVerifyRepository() }
     val model: PortalViewModel = viewModel()
     val opportunities by model.opportunities.collectAsStateWithLifecycle()
     val applications by model.applications.collectAsStateWithLifecycle()
@@ -127,7 +122,7 @@ fun StudentMainScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) when (activeTab) {
-                StudentTab.Dashboard, StudentTab.Home, StudentTab.Saved -> model.opportunities(student = true, force = true)
+                StudentTab.Dashboard, StudentTab.Home -> model.opportunities(student = true, force = true)
                 StudentTab.Applications -> model.applications(force = true)
                 StudentTab.Notifications -> model.notifications(force = true)
                 else -> Unit
@@ -139,7 +134,7 @@ fun StudentMainScreen(
 
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
-            StudentTab.Dashboard, StudentTab.Home, StudentTab.Saved -> model.opportunities(student = true)
+            StudentTab.Dashboard, StudentTab.Home -> model.opportunities(student = true)
             StudentTab.Applications -> model.applications()
             StudentTab.Notifications -> model.notifications()
             else -> Unit
@@ -177,6 +172,30 @@ fun StudentMainScreen(
     val currentAppList = (applications as? LoadState.Success)?.data.orEmpty()
     val currentNotifList = (notifications as? LoadState.Success)?.data.orEmpty()
 
+    val targetInitialOpportunity = remember(currentOppList, currentDriveId) {
+        currentOppList.find { it.id == currentDriveId }
+    }
+
+    // Strictly 3 bottom navigation options: Left (Menu), Center (Dashboard), Right (Dynamic Active Screen)
+    val bottomNavItems: List<NavigationTabItem<StudentTab>> = listOf(
+        NavigationTabItem(
+            tab = StudentTab.Menu,
+            title = "Menu",
+            icon = Icons.Default.Menu
+        ),
+        NavigationTabItem(
+            tab = StudentTab.Dashboard,
+            title = "Dashboard",
+            icon = Icons.Default.GridView
+        ),
+        NavigationTabItem(
+            tab = activeNonDashboardTab,
+            title = activeNonDashboardTab.title,
+            icon = activeNonDashboardTab.icon,
+            badgeCount = if (activeNonDashboardTab == StudentTab.Notifications) currentNotifList.count { !it.isRead } else 0
+        )
+    )
+
     PerspectiveDrawerLayout(
         isOpen = isDrawerOpen,
         onClose = { isDrawerOpen = false },
@@ -188,11 +207,8 @@ fun StudentMainScreen(
                 "dashboard" -> selectedTab = StudentTab.Dashboard
                 "home" -> selectedTab = StudentTab.Home
                 "applications" -> selectedTab = StudentTab.Applications
-                "saved" -> selectedTab = StudentTab.Saved
                 "interview" -> selectedTab = StudentTab.Interview
                 "resume" -> selectedTab = StudentTab.Resume
-                "company" -> selectedTab = StudentTab.Company
-                "registrations" -> selectedTab = StudentTab.Registrations
                 "notifications" -> selectedTab = StudentTab.Notifications
             }
         },
@@ -201,22 +217,36 @@ fun StudentMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
-            containerColor = PrimaryAmberYellow,
+            containerColor = OffWhiteBg,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = "PlaceVerify",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DarkCharcoal
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "PlaceVerify",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = DarkCharcoal
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryAmberYellow
+                            ) {
+                                Text(
+                                    text = "STUDENT",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = DarkCharcoal
+                                )
+                            }
+                        }
                     },
                     actions = {
                         IconButton(onClick = { selectedTab = StudentTab.Notifications }) {
                             BadgedBox(
                                 badge = {
                                     if (currentNotifList.any { !it.isRead }) {
-                                        Badge { Text(currentNotifList.count { !it.isRead }.toString()) }
+                                        Badge(containerColor = ErrorRed) { Text(currentNotifList.count { !it.isRead }.toString(), color = Color.White) }
                                     }
                                 }
                             ) {
@@ -227,9 +257,16 @@ fun StudentMainScreen(
                                 )
                             }
                         }
+                        IconButton(onClick = onNavigateToProfile) {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = "Profile",
+                                tint = DarkCharcoal
+                            )
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = PrimaryAmberYellow,
+                        containerColor = OffWhiteBg,
                         titleContentColor = DarkCharcoal,
                         actionIconContentColor = DarkCharcoal
                     )
@@ -237,14 +274,7 @@ fun StudentMainScreen(
             },
             bottomBar = {
                 PVFloatingNavigationBar(
-                    items = bottomTabs.map { tab ->
-                        NavigationTabItem(
-                            tab = tab,
-                            title = tab.title,
-                            icon = tab.icon,
-                            badgeCount = if (tab == StudentTab.Notifications) currentNotifList.count { !it.isRead } else 0
-                        )
-                    },
+                    items = bottomNavItems,
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
                         if (tab == StudentTab.Menu) {
@@ -264,30 +294,22 @@ fun StudentMainScreen(
                         notificationsCount = currentNotifList.size,
                         onNavigateToDrives = { selectedTab = StudentTab.Home },
                         onNavigateToDetail = onNavigateToDetail,
-                        onNavigateToSaved = { selectedTab = StudentTab.Saved },
                         onNavigateToApplications = { selectedTab = StudentTab.Applications },
                         onNavigateToInterview = { selectedTab = StudentTab.Interview },
                         onNavigateToResume = { selectedTab = StudentTab.Resume },
-                        onNavigateToCompany = { selectedTab = StudentTab.Company },
-                        onNavigateToRegistrations = { selectedTab = StudentTab.Registrations },
                         onNavigateToNotifications = { selectedTab = StudentTab.Notifications },
                         onProfileClick = onNavigateToProfile
                     )
                     StudentTab.Home -> LoadContent(opportunities, { model.opportunities(student = true, force = true) }) { items ->
                         StudentHomeScreen(items, { opp -> onNavigateToDetail(opp.id) }, onNavigateToProfile)
                     }
-                    StudentTab.Saved -> LoadContent(opportunities, { model.opportunities(student = true, force = true) }) { items ->
-                        SavedOpportunitiesScreen(items.filter { it.isSaved }) { opp -> onNavigateToDetail(opp.id) }
-                    }
                     StudentTab.Applications -> LoadContent(applications, { model.applications(force = true) }) { ApplicationTrackerScreen(it) }
                     StudentTab.Notifications -> LoadContent(notifications, { model.notifications(force = true) }) { StudentNotificationsScreen(it) }
                     StudentTab.Interview -> androidx.compose.foundation.layout.Column {
                         TextButton(onClick = { legacyInterview = !legacyInterview }) { Text(if (legacyInterview) "Open AI research" else "Open existing preparation kits") }
-                        if (legacyInterview) InterviewPreparationScreen(repository) else AiInterviewResearchScreen(repository)
+                        if (legacyInterview) InterviewPreparationScreen(repository) else AiInterviewResearchScreen(repository, targetInitialOpportunity)
                     }
-                    StudentTab.Company -> CompanyRegistryScreen()
-                    StudentTab.Registrations -> PlacementRegistrationsScreen()
-                    StudentTab.Resume -> ResumeStudioScreen(repository)
+                    StudentTab.Resume -> ResumeStudioScreen(repository, currentDriveId)
                     StudentTab.Menu -> Unit
                 }
             }

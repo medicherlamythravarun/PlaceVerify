@@ -57,8 +57,6 @@ fun AdminDashboardScreen(
     onProfileClick: () -> Unit,
     onNavigateToVerifications: () -> Unit = {},
     onNavigateToUsers: () -> Unit = {},
-    onNavigateToMembership: () -> Unit = {},
-    onNavigateToRegistry: () -> Unit = {},
     onNavigateToMisinformation: () -> Unit = {}
 ) {
     val model: DashboardViewModel = viewModel()

@@ -1,5 +1,7 @@
 package com.example.placeverify.ui.components
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,11 +18,16 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,6 +36,99 @@ import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.getSecurityLevel
 import com.example.placeverify.data.isDeadlineExpired
 import com.example.placeverify.ui.theme.*
+
+@Composable
+fun PVSquareLoader(
+    modifier: Modifier = Modifier,
+    message: String = "Loading..."
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "PVSquareLoader")
+
+    val progress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "tracerProgress"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(OffWhiteBg.copy(alpha = 0.75f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier.size(52.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 8.dp.toPx()
+                        val side = size.width - strokeWidth
+                        val frameColor = Color(0xFFE2E8F0)
+
+                        drawRect(
+                            color = frameColor,
+                            topLeft = Offset(strokeWidth / 2, strokeWidth / 2),
+                            size = Size(side, side),
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Square)
+                        )
+
+                        val tracerSize = side / 3.5f
+                        val currentPos = progress % 4f
+
+                        val offset = when {
+                            currentPos < 1f -> {
+                                val ratio = currentPos
+                                Offset(strokeWidth / 2 + ratio * (side - tracerSize), strokeWidth / 2)
+                            }
+                            currentPos < 2f -> {
+                                val ratio = currentPos - 1f
+                                Offset(strokeWidth / 2 + side - tracerSize, strokeWidth / 2 + ratio * (side - tracerSize))
+                            }
+                            currentPos < 3f -> {
+                                val ratio = currentPos - 2f
+                                Offset(strokeWidth / 2 + (1f - ratio) * (side - tracerSize), strokeWidth / 2 + side - tracerSize)
+                            }
+                            else -> {
+                                val ratio = currentPos - 3f
+                                Offset(strokeWidth / 2, strokeWidth / 2 + (1f - ratio) * (side - tracerSize))
+                            }
+                        }
+
+                        drawRect(
+                            color = DarkCharcoal,
+                            topLeft = offset,
+                            size = Size(tracerSize, tracerSize)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = DarkCharcoal
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun PVPrimaryButton(

@@ -39,7 +39,6 @@ sealed class OfficerTab(val route: String, val title: String, val icon: ImageVec
     object Dashboard : OfficerTab("dashboard", "Dashboard", Icons.Default.GridView)
     object Drives : OfficerTab("drives", "Drives", Icons.Default.Work)
     object Post : OfficerTab("post", "Post Drive", Icons.Default.AddCircle)
-    object Registrations : OfficerTab("registrations", "Registrations", Icons.Default.People)
     object Reports : OfficerTab("reports", "Reports", Icons.Default.Report)
     object Eligibility : OfficerTab("eligibility", "Students", Icons.Default.School)
 }
@@ -52,6 +51,7 @@ fun OfficerMainScreen(
 ) {
     var editingDraftId by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableStateOf<OfficerTab>(OfficerTab.Dashboard) }
+    var activeNonDashboardTab by remember { mutableStateOf<OfficerTab>(OfficerTab.Drives) }
     var showExitDialog by remember { mutableStateOf(value = false) }
     var isDrawerOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
@@ -70,17 +70,16 @@ fun OfficerMainScreen(
         DrawerMenuItem("dashboard", "Officer Dashboard", Icons.Default.GridView),
         DrawerMenuItem("drives", "Manage Active Drives", Icons.Default.Work),
         DrawerMenuItem("post", "Post Placement Drive", Icons.Default.AddCircle),
-        DrawerMenuItem("registrations", "Student Registrations", Icons.Default.People),
         DrawerMenuItem("reports", "Misinformation Reports", Icons.Default.Report),
-        DrawerMenuItem("eligibility", "Student Eligibility", Icons.Default.School)
+        DrawerMenuItem("eligibility", "Student Directory", Icons.Default.School)
     )
 
-    // Left-most Menu button in bottom navigation bar
-    val bottomTabs = listOf(
-        OfficerTab.Menu,
-        OfficerTab.Dashboard,
-        OfficerTab.Drives
-    )
+    // Dynamically track the current active non-dashboard page for the right bottom nav slot
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != OfficerTab.Dashboard && selectedTab != OfficerTab.Menu) {
+            activeNonDashboardTab = selectedTab
+        }
+    }
 
     val repository = remember { PlaceVerifyRepository() }
     val model: PortalViewModel = viewModel()
@@ -129,6 +128,25 @@ fun OfficerMainScreen(
     val currentOppList = (opportunities as? LoadState.Success)?.data.orEmpty()
     val currentReportList = (reports as? LoadState.Success)?.data.orEmpty()
 
+    // Strictly 3 bottom navigation options: Left (Menu), Center (Dashboard), Right (Dynamic Active Screen)
+    val bottomNavItems: List<NavigationTabItem<OfficerTab>> = listOf(
+        NavigationTabItem(
+            tab = OfficerTab.Menu,
+            title = "Menu",
+            icon = Icons.Default.Menu
+        ),
+        NavigationTabItem(
+            tab = OfficerTab.Dashboard,
+            title = "Dashboard",
+            icon = Icons.Default.GridView
+        ),
+        NavigationTabItem(
+            tab = activeNonDashboardTab,
+            title = activeNonDashboardTab.title,
+            icon = activeNonDashboardTab.icon
+        )
+    )
+
     PerspectiveDrawerLayout(
         isOpen = isDrawerOpen,
         onClose = { isDrawerOpen = false },
@@ -140,7 +158,6 @@ fun OfficerMainScreen(
                 "dashboard" -> selectedTab = OfficerTab.Dashboard
                 "drives" -> selectedTab = OfficerTab.Drives
                 "post" -> { editingDraftId = null; selectedTab = OfficerTab.Post }
-                "registrations" -> selectedTab = OfficerTab.Registrations
                 "reports" -> selectedTab = OfficerTab.Reports
                 "eligibility" -> selectedTab = OfficerTab.Eligibility
             }
@@ -150,15 +167,29 @@ fun OfficerMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
-            containerColor = PrimaryAmberYellow,
+            containerColor = OffWhiteBg,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = "PlaceVerify Officer",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DarkCharcoal
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "PlaceVerify",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = DarkCharcoal
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryAmberYellow
+                            ) {
+                                Text(
+                                    text = "OFFICER",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = DarkCharcoal
+                                )
+                            }
+                        }
                     },
                     actions = {
                         IconButton(onClick = onNavigateToProfile) {
@@ -166,7 +197,7 @@ fun OfficerMainScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = PrimaryAmberYellow,
+                        containerColor = OffWhiteBg,
                         titleContentColor = DarkCharcoal,
                         actionIconContentColor = DarkCharcoal
                     )
@@ -174,13 +205,7 @@ fun OfficerMainScreen(
             },
             bottomBar = {
                 PVFloatingNavigationBar(
-                    items = bottomTabs.map { tab ->
-                        NavigationTabItem(
-                            tab = tab,
-                            title = tab.title,
-                            icon = tab.icon
-                        )
-                    },
+                    items = bottomNavItems,
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
                         if (tab == OfficerTab.Menu) {
@@ -200,13 +225,11 @@ fun OfficerMainScreen(
                         reports = currentReportList,
                         onNavigateToDrives = { selectedTab = OfficerTab.Drives },
                         onNavigateToPostDrive = { editingDraftId = null; selectedTab = OfficerTab.Post },
-                        onNavigateToRegistrations = { selectedTab = OfficerTab.Registrations },
                         onNavigateToReports = { selectedTab = OfficerTab.Reports },
                         onNavigateToEligibility = { selectedTab = OfficerTab.Eligibility },
                         onProfileClick = onNavigateToProfile
                     )
                     is OfficerTab.Drives -> LoadContent(opportunities, { model.opportunities(student = false, force = true) }) { OfficerDrivesScreen(it, onNavigateToProfile, onEdit = { id -> editingDraftId = id; selectedTab = OfficerTab.Post }, onRefresh = { model.opportunities(student = false, force = true) }, onNavigateToPostDrive = { editingDraftId = null; selectedTab = OfficerTab.Post }) }
-                    is OfficerTab.Registrations -> com.example.placeverify.ui.student.PlacementRegistrationsScreen(staff = true)
                     is OfficerTab.Post -> key(editingDraftId) { CreateAnnouncementScreen(draftId = editingDraftId, onPostSuccess = { editingDraftId = null; model.opportunities(student = false, force = true); selectedTab = OfficerTab.Drives }) }
                     is OfficerTab.Reports -> LoadContent(reports, { model.reports(force = true) }) { OfficerReportsScreen(it) }
                     is OfficerTab.Eligibility -> StudentEligibilityScreen()

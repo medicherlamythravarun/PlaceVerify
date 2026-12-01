@@ -50,7 +50,6 @@ data class PlacementOpportunity(
     val skills: String = "",
     val description: String = "",
     val appliedStatus: String? = null,
-    val isSaved: Boolean = false,
     val logoUrl: String = ""
 )
 

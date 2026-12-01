@@ -1,18 +1,31 @@
 package com.example.placeverify.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -21,6 +34,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.placeverify.data.repository.PlaceVerifyRepository
+import com.example.placeverify.ui.theme.*
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,17 +53,13 @@ data class CollegeUser(
     val year: String = "",
     val backlogs: String = "",
     val status: String = "ACTIVE",
-    val syncState: String = "",
-    val desired: String = "",
-    val role: String = "UNKNOWN",
-    val authDisabled: Boolean = false
+    val role: String = "STUDENT"
 )
 
 data class CollegeUsersState(
     val loading: Boolean = false,
     val error: String? = null,
-    val users: List<CollegeUser> = emptyList(),
-    val nextCursor: String = ""
+    val users: List<CollegeUser> = emptyList()
 )
 
 class CollegeUsersViewModel : ViewModel() {
@@ -57,15 +67,16 @@ class CollegeUsersViewModel : ViewModel() {
     private val mutable = MutableStateFlow(CollegeUsersState())
     val state = mutable.asStateFlow()
 
-    fun load(admin: Boolean, cursor: String = "", search: String = "", role: String = "ALL", status: String = "ALL") {
+    fun load(admin: Boolean, search: String = "", role: String = "ALL") {
         if (mutable.value.loading) return
         viewModelScope.launch {
-            val previous = if (cursor.isNotBlank()) mutable.value.users else emptyList()
+            val previous = mutable.value.users
             mutable.value = CollegeUsersState(loading = true, users = previous)
             try {
-                // Fetch directly from Firestore for real-time collective database access
-                val docs = repo.database().collection("users")
-                    .get(Source.SERVER).await()
+                val currentProfile = repo.getCurrentUserProfile()
+                val isSuperAdmin = admin || currentProfile?.role == "SUPER_ADMIN"
+
+                val docs = repo.database().collection("users").get(Source.DEFAULT).await()
 
                 val users = docs.documents.map { d ->
                     CollegeUser(
@@ -82,14 +93,22 @@ class CollegeUsersViewModel : ViewModel() {
                         role = d.getString("role") ?: "STUDENT"
                     )
                 }.filter { user ->
+                    // Role Isolation: Placement Officers CANNOT see other Officers or Admins!
+                    val allowedByRolePrivacy = if (isSuperAdmin) {
+                        true
+                    } else {
+                        user.role.equals("STUDENT", ignoreCase = true)
+                    }
+
                     val matchesSearch = search.isBlank() ||
                         user.name.contains(search, ignoreCase = true) ||
                         user.email.contains(search, ignoreCase = true) ||
                         user.phoneNumber.contains(search, ignoreCase = true) ||
                         user.registration.contains(search, ignoreCase = true)
+
                     val matchesRole = role == "ALL" || user.role.equals(role, ignoreCase = true)
-                    val matchesStatus = status == "ALL" || user.status.equals(status, ignoreCase = true)
-                    matchesSearch && matchesRole && matchesStatus
+
+                    allowedByRolePrivacy && matchesSearch && matchesRole
                 }.sortedBy { it.name.lowercase() }
 
                 mutable.value = CollegeUsersState(users = users)
@@ -127,8 +146,7 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
 
     var selected by remember { mutableStateOf<CollegeUser?>(null) }
     var query by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("ALL") }
-    var status by remember { mutableStateOf("ALL") }
+    var selectedRoleFilter by remember { mutableStateOf("ALL") }
     var reason by remember { mutableStateOf("") }
 
     // Dialog state for adding new user
@@ -147,34 +165,86 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
 
     LaunchedEffect(admin) { model.load(admin) }
 
-    // Add User Dialog
+    // Stylish Pure White Add User Dialog
     if (showAddUserDialog) {
         AlertDialog(
             onDismissRequest = { if (!isAddingUser) showAddUserDialog = false },
-            title = { Text(if (admin) "Add User (Student / Officer)" else "Add Student to University") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = PureWhite,
+            titleContentColor = DarkCharcoal,
+            textContentColor = DarkCharcoal,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(SoftYellowSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, tint = DarkCharcoal, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (admin) "Add New University User" else "Register Student Profile",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            },
             text = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     addUserError?.let { err ->
-                        Text(text = err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Surface(
+                            color = ErrorRed.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = ErrorRed,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                     }
 
                     if (admin) {
-                        Text("Select User Role:", style = MaterialTheme.typography.labelMedium)
+                        Text("Target Account Role:", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = newRole == "STUDENT",
                                 onClick = { newRole = "STUDENT" },
-                                label = { Text("Student") }
+                                label = { Text("Student") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DarkCharcoal,
+                                    selectedLabelColor = Color.White
+                                )
                             )
                             FilterChip(
                                 selected = newRole == "PLACEMENT_OFFICER",
                                 onClick = { newRole = "PLACEMENT_OFFICER" },
-                                label = { Text("Placement Officer") }
+                                label = { Text("Placement Officer") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DarkCharcoal,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = SoftYellowSurface
+                        ) {
+                            Text(
+                                text = "Creating Student Profile for University Campus",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = DarkCharcoal
                             )
                         }
                     }
@@ -183,26 +253,44 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                         value = newName,
                         onValueChange = { newName = it; addUserError = null },
                         label = { Text("Full Name *") },
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = DarkCharcoal) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DarkCharcoal,
+                            unfocusedBorderColor = CardBorder
+                        )
                     )
 
                     OutlinedTextField(
                         value = newPhone,
                         onValueChange = { newPhone = it; addUserError = null },
                         label = { Text("Phone Number (+91...) *") },
+                        leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = DarkCharcoal) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DarkCharcoal,
+                            unfocusedBorderColor = CardBorder
+                        )
                     )
 
                     OutlinedTextField(
                         value = newEmail,
                         onValueChange = { newEmail = it },
                         label = { Text("Email Address") },
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = DarkCharcoal) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DarkCharcoal,
+                            unfocusedBorderColor = CardBorder
+                        )
                     )
 
                     if (newRole == "STUDENT") {
@@ -210,26 +298,43 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                             value = newRegNo,
                             onValueChange = { newRegNo = it },
                             label = { Text("Registration / Roll Number") },
+                            leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = DarkCharcoal) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = DarkCharcoal,
+                                unfocusedBorderColor = CardBorder
+                            )
                         )
 
                         OutlinedTextField(
                             value = newBranch,
                             onValueChange = { newBranch = it },
-                            label = { Text("Branch (e.g. CSE, ECE)") },
+                            label = { Text("Branch / Department (e.g. CSE, ECE)") },
+                            leadingIcon = { Icon(Icons.Default.School, contentDescription = null, tint = DarkCharcoal) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = DarkCharcoal,
+                                unfocusedBorderColor = CardBorder
+                            )
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = newYear,
                                 onValueChange = { newYear = it },
-                                label = { Text("Graduation Year") },
+                                label = { Text("Grad Year") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = DarkCharcoal,
+                                    unfocusedBorderColor = CardBorder
+                                )
                             )
                             OutlinedTextField(
                                 value = newCgpa,
@@ -237,18 +342,14 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                                 label = { Text("CGPA") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = DarkCharcoal,
+                                    unfocusedBorderColor = CardBorder
+                                )
                             )
                         }
-
-                        OutlinedTextField(
-                            value = newBacklogs,
-                            onValueChange = { newBacklogs = it },
-                            label = { Text("Active Backlogs") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             },
@@ -258,11 +359,12 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                     onClick = {
                         scope.launch {
                             isAddingUser = true
+                            val targetRole = if (admin) newRole else "STUDENT"
                             val result = repo.addUserByAdminOrOfficer(
                                 name = newName,
                                 phoneNumber = newPhone,
                                 email = newEmail,
-                                role = newRole,
+                                role = targetRole,
                                 registrationNumber = newRegNo,
                                 branch = newBranch,
                                 graduationYear = newYear.toIntOrNull() ?: 0,
@@ -281,14 +383,20 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                                 }
                             )
                         }
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
                 ) {
-                    Text(if (isAddingUser) "Saving..." else "Add User")
+                    if (isAddingUser) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Text("Add User Profile", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             dismissButton = {
                 TextButton(enabled = !isAddingUser, onClick = { showAddUserDialog = false }) {
-                    Text("Cancel")
+                    Text("Cancel", color = DarkCharcoal)
                 }
             }
         )
@@ -297,11 +405,19 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
     selected?.let { user ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text(if (user.status == "SUSPENDED") "Reactivate account" else "Suspend account") },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = PureWhite,
+            title = { Text(if (user.status == "SUSPENDED") "Reactivate Account" else "Suspend Account", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
-                    Text("${user.name}: provide a reason.")
-                    OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Reason") })
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Account: ${user.name} (${user.role})", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("Reason for status change") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
             },
             confirmButton = {
@@ -311,114 +427,195 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                         model.setStatus(user.id, if (user.status == "SUSPENDED") "ACTIVE" else "SUSPENDED", reason)
                         selected = null
                         reason = ""
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
                 ) {
-                    Text("Confirm")
+                    Text("Confirm", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { selected = null }) { Text("Cancel") }
+                TextButton(onClick = { selected = null }) { Text("Cancel", color = DarkCharcoal) }
             }
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OffWhiteBg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Screen Header
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (admin) "University User Management" else "Student Directory",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = DarkCharcoal
+                        )
+                        Text(
+                            text = if (admin) "Manage Students & Placement Officers" else "Registered Student Profiles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedSlateGray
+                        )
+                    }
+
+                    if (canAddUser) {
+                        Button(
+                            onClick = { showAddUserDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.PersonAdd, contentDescription = "Add User", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (admin) "Add User" else "Add Student", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Search & Filter Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        model.load(admin, it, selectedRoleFilter)
+                    },
+                    label = { Text("Search by name, email, phone or roll no.") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DarkCharcoal) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DarkCharcoal,
+                        unfocusedBorderColor = CardBorder
+                    ),
+                    singleLine = true
+                )
+
+                if (admin) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("ALL", "STUDENT", "PLACEMENT_OFFICER").forEach { option ->
+                            val isSel = selectedRoleFilter == option
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedRoleFilter = option
+                                    model.load(admin, query, option)
+                                },
+                                label = { Text(if (option == "PLACEMENT_OFFICER") "Officers" else option, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DarkCharcoal,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.loading) CircularProgressIndicator()
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("University User Directory", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-
-            if (canAddUser) {
-                Button(
-                    onClick = { showAddUserDialog = true },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = "Add User", modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (admin) "Add User" else "Add Student")
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            if (admin) "Manage Students and Placement Officers in the collective University database."
-            else "Collective Student database for University placement drives."
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Search by name, email, phone or roll no.") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("ALL", "STUDENT", "PLACEMENT_OFFICER", "SUPER_ADMIN").forEach { option ->
-                FilterChip(
-                    selected = role == option,
-                    onClick = { role = option; model.load(admin, "", query, option, status) },
-                    label = { Text(option, style = MaterialTheme.typography.labelSmall) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (state.loading) CircularProgressIndicator()
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Total: ${state.users.size} profiles", style = MaterialTheme.typography.labelMedium)
-            TextButton(enabled = !state.loading, onClick = { model.load(admin, "", query, role, status) }) {
-                Text("Refresh List")
+            Text("Total: ${state.users.size} profiles", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
+            TextButton(enabled = !state.loading, onClick = { model.load(admin, query, selectedRoleFilter) }) {
+                Text("Refresh List", color = DarkCharcoal, fontWeight = FontWeight.Bold)
             }
         }
 
         if (!state.loading && state.error == null && state.users.isEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text("No matching profiles found in the University database.")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PureWhite)
+            ) {
+                Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("No matching profiles found in the University database.", style = MaterialTheme.typography.bodyMedium, color = MutedSlateGray)
+                }
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.users, key = { it.id }) { user ->
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(user.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(user.role, style = MaterialTheme.typography.labelSmall) }
+        state.users.forEach { user ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PureWhite),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(user.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (user.role == "PLACEMENT_OFFICER" || user.role == "OFFICER") SoftAmberBg else SoftBlueBg
+                        ) {
+                            Text(
+                                text = user.role,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (user.role == "PLACEMENT_OFFICER" || user.role == "OFFICER") WarningAmber else DarkCharcoal
                             )
                         }
+                    }
 
-                        if (user.phoneNumber.isNotBlank()) {
-                            Text("Phone: ${user.phoneNumber}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        if (user.email.isNotBlank()) {
-                            Text("Email: ${user.email}", style = MaterialTheme.typography.bodySmall)
-                        }
+                    if (user.phoneNumber.isNotBlank()) {
+                        Text("Phone: ${user.phoneNumber}", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
+                    }
+                    if (user.email.isNotBlank()) {
+                        Text("Email: ${user.email}", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
+                    }
 
-                        if (user.role == "STUDENT" || user.registration.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text("Roll No: ${user.registration.ifBlank { "N/A" }} | Branch: ${user.branch.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall)
-                            Text("CGPA: ${user.cgpa.ifBlank { "N/A" }} | Grad Year: ${user.year.ifBlank { "N/A" }} | Backlogs: ${user.backlogs.ifBlank { "0" }}", style = MaterialTheme.typography.bodySmall)
-                        }
+                    if (user.role == "STUDENT" || user.registration.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Roll No: ${user.registration.ifBlank { "N/A" }} | Branch: ${user.branch.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall, color = DarkCharcoal)
+                        Text("CGPA: ${user.cgpa.ifBlank { "N/A" }} | Grad Year: ${user.year.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
+                    }
 
-                        if (admin) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text("Account Status: ${user.status}", style = MaterialTheme.typography.labelSmall)
-                            TextButton(
-                                enabled = !state.loading,
-                                onClick = { selected = user }
-                            ) {
-                                Text(if (user.status == "SUSPENDED") "Reactivate Account" else "Suspend Account")
-                            }
+                    if (admin) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Account Status: ${user.status}", style = MaterialTheme.typography.labelSmall, color = if (user.status == "ACTIVE") SuccessGreen else ErrorRed)
+                        TextButton(
+                            enabled = !state.loading,
+                            onClick = { selected = user }
+                        ) {
+                            Text(if (user.status == "SUSPENDED") "Reactivate Account" else "Suspend Account", color = DarkCharcoal, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

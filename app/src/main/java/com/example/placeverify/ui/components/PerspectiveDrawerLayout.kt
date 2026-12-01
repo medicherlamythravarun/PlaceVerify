@@ -212,7 +212,7 @@ fun PerspectiveDrawerLayout(
             }
         }
 
-        // Main Foreground Perspective Screen Panel (PrimaryAmberYellow Canvas Background)
+        // Main Foreground Perspective Screen Panel (Soft Light Neutral OffWhiteBg #F5F7F8)
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -228,7 +228,7 @@ fun PerspectiveDrawerLayout(
                 )
                 .clip(RoundedCornerShape(roundedCorners)),
             shape = RoundedCornerShape(roundedCorners),
-            color = PrimaryAmberYellow,
+            color = OffWhiteBg,
             shadowElevation = if (isOpen) 12.dp else 0.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {

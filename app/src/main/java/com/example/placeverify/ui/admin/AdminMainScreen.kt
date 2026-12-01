@@ -10,10 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
@@ -45,8 +44,6 @@ sealed class AdminTab(val route: String, val title: String, val icon: ImageVecto
     object Dashboard : AdminTab("dashboard", "Dashboard", Icons.Default.GridView)
     object Verifications : AdminTab("verifications", "Drives", Icons.Default.Work)
     object Users : AdminTab("users", "Users", Icons.Default.People)
-    object Membership : AdminTab("membership", "Membership", Icons.Default.AdminPanelSettings)
-    object Registry : AdminTab("registry", "Registry", Icons.Default.Domain)
     object Misinformation : AdminTab("misinformation", "Scam Shield", Icons.Default.GppBad)
 }
 
@@ -57,6 +54,7 @@ fun AdminMainScreen(
     onLogout: () -> Unit = {},
 ) {
     var selectedTab by remember { mutableStateOf<AdminTab>(AdminTab.Dashboard) }
+    var activeNonDashboardTab by remember { mutableStateOf<AdminTab>(AdminTab.Verifications) }
     var showExitDialog by remember { mutableStateOf(value = false) }
     var isDrawerOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
@@ -75,17 +73,15 @@ fun AdminMainScreen(
         DrawerMenuItem("dashboard", "Admin Analytics", Icons.Default.GridView),
         DrawerMenuItem("verifications", "Drive Verifications", Icons.Default.VerifiedUser),
         DrawerMenuItem("users", "User Management", Icons.Default.People),
-        DrawerMenuItem("membership", "Membership Claims", Icons.Default.AdminPanelSettings),
-        DrawerMenuItem("registry", "Company Registry", Icons.Default.Domain),
         DrawerMenuItem("misinformation", "Scam Shield Reports", Icons.Default.GppBad)
     )
 
-    // Left-most Menu button in bottom navigation bar
-    val bottomTabs = listOf(
-        AdminTab.Menu,
-        AdminTab.Dashboard,
-        AdminTab.Verifications
-    )
+    // Dynamically track the current active non-dashboard page for the right bottom nav slot
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != AdminTab.Dashboard && selectedTab != AdminTab.Menu) {
+            activeNonDashboardTab = selectedTab
+        }
+    }
 
     val repository = remember { PlaceVerifyRepository() }
     val model: PortalViewModel = viewModel()
@@ -127,6 +123,25 @@ fun AdminMainScreen(
         )
     }
 
+    // Strictly 3 bottom navigation options: Left (Menu), Center (Dashboard), Right (Dynamic Active Screen)
+    val bottomNavItems: List<NavigationTabItem<AdminTab>> = listOf(
+        NavigationTabItem(
+            tab = AdminTab.Menu,
+            title = "Menu",
+            icon = Icons.Default.Menu
+        ),
+        NavigationTabItem(
+            tab = AdminTab.Dashboard,
+            title = "Dashboard",
+            icon = Icons.Default.GridView
+        ),
+        NavigationTabItem(
+            tab = activeNonDashboardTab,
+            title = activeNonDashboardTab.title,
+            icon = activeNonDashboardTab.icon
+        )
+    )
+
     PerspectiveDrawerLayout(
         isOpen = isDrawerOpen,
         onClose = { isDrawerOpen = false },
@@ -138,8 +153,6 @@ fun AdminMainScreen(
                 "dashboard" -> selectedTab = AdminTab.Dashboard
                 "verifications" -> selectedTab = AdminTab.Verifications
                 "users" -> selectedTab = AdminTab.Users
-                "membership" -> selectedTab = AdminTab.Membership
-                "registry" -> selectedTab = AdminTab.Registry
                 "misinformation" -> selectedTab = AdminTab.Misinformation
             }
         },
@@ -148,15 +161,29 @@ fun AdminMainScreen(
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
-            containerColor = PrimaryAmberYellow,
+            containerColor = OffWhiteBg,
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = "PlaceVerify Admin",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DarkCharcoal
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "PlaceVerify",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = DarkCharcoal
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryAmberYellow
+                            ) {
+                                Text(
+                                    text = "ADMIN",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = DarkCharcoal
+                                )
+                            }
+                        }
                     },
                     actions = {
                         IconButton(onClick = onNavigateToProfile) {
@@ -164,7 +191,7 @@ fun AdminMainScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = PrimaryAmberYellow,
+                        containerColor = OffWhiteBg,
                         titleContentColor = DarkCharcoal,
                         actionIconContentColor = DarkCharcoal
                     )
@@ -172,13 +199,7 @@ fun AdminMainScreen(
             },
             bottomBar = {
                 PVFloatingNavigationBar(
-                    items = bottomTabs.map { tab ->
-                        NavigationTabItem(
-                            tab = tab,
-                            title = tab.title,
-                            icon = tab.icon
-                        )
-                    },
+                    items = bottomNavItems,
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
                         if (tab == AdminTab.Menu) {
@@ -196,14 +217,10 @@ fun AdminMainScreen(
                         onProfileClick = onNavigateToProfile,
                         onNavigateToVerifications = { selectedTab = AdminTab.Verifications },
                         onNavigateToUsers = { selectedTab = AdminTab.Users },
-                        onNavigateToMembership = { selectedTab = AdminTab.Membership },
-                        onNavigateToRegistry = { selectedTab = AdminTab.Registry },
                         onNavigateToMisinformation = { selectedTab = AdminTab.Misinformation }
                     )
                     is AdminTab.Verifications -> LoadContent(verificationRequests, { model.requests(force = true) }) { AdminVerificationScreen(it) { model.requests(force = true) } }
                     is AdminTab.Users -> AdminUserManagementScreen()
-                    is AdminTab.Membership -> com.example.placeverify.ui.auth.MembershipScreen(admin = true)
-                    is AdminTab.Registry -> com.example.placeverify.ui.student.CompanyRegistryScreen(admin = true)
                     is AdminTab.Misinformation -> LoadContent(reports, { model.reports(force = true) }) { AdminMisinformationScreen(it) }
                     is AdminTab.Menu -> Unit
                 }

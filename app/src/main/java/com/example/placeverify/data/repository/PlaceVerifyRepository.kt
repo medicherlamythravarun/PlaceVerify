@@ -17,6 +17,24 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 
+fun sortByDeadlineDescending(list: List<PlacementOpportunity>): List<PlacementOpportunity> {
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    return list.sortedWith(Comparator { o1, o2 ->
+        val t1 = try {
+            if (o1.deadline.isNotBlank()) sdf.parse(o1.deadline.trim())?.time ?: Long.MIN_VALUE else Long.MIN_VALUE
+        } catch (_: Exception) {
+            Long.MIN_VALUE
+        }
+        val t2 = try {
+            if (o2.deadline.isNotBlank()) sdf.parse(o2.deadline.trim())?.time ?: Long.MIN_VALUE else Long.MIN_VALUE
+        } catch (_: Exception) {
+            Long.MIN_VALUE
+        }
+        val comp = t2.compareTo(t1)
+        if (comp != 0) comp else o1.companyName.compareTo(o2.companyName, ignoreCase = true)
+    })
+}
+
 class PlaceVerifyRepository {
     private val firestore = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -543,7 +561,7 @@ class PlaceVerifyRepository {
         ).await()
     }
 
-    // Fetch ALL campus drives available in dataset regardless of verification status
+    // Fetch ALL campus drives available in dataset sorted by deadline descending
     suspend fun getAllCampusDrives(): List<PlacementOpportunity> = withContext(Dispatchers.IO) {
         val colId = collegeId()
         val oppSnap = try {
@@ -589,7 +607,8 @@ class PlaceVerifyRepository {
                 mergedMap[item.id] = item
             }
         }
-        return@withContext mergedMap.values.sortedBy { it.companyName.lowercase() }
+        val list = mergedMap.values.toList()
+        return@withContext sortByDeadlineDescending(list)
     }
 
     suspend fun requestKit(companyId: String, role: String): String = withContext(Dispatchers.IO) {
@@ -657,7 +676,7 @@ class PlaceVerifyRepository {
                         )
                     }
                 }
-                trySend(list)
+                trySend(sortByDeadlineDescending(list))
             }
         }
         awaitClose { listener.remove() }
@@ -670,7 +689,7 @@ class PlaceVerifyRepository {
     suspend fun getOfficerDrives(): List<PlacementOpportunity> = withContext(Dispatchers.IO) {
         val snapshot = firestore.collection("placementDrives").whereEqualTo("collegeId", collegeId())
             .get(Source.DEFAULT).await()
-        return@withContext snapshot.documents.map { doc ->
+        val list = snapshot.documents.map { doc ->
             val isVer = doc.getBoolean("isVerified") ?: (doc.getString("legalVerificationStatus") == "VERIFIED")
             val legalStat = doc.getString("legalVerificationStatus").orEmpty().ifBlank { if (isVer) "VERIFIED" else "UNVERIFIED" }
             val verLevel = doc.getString("verificationLevel").orEmpty().ifBlank {
@@ -694,6 +713,7 @@ class PlaceVerifyRepository {
                 location = doc.getString("location").orEmpty()
             )
         }
+        return@withContext sortByDeadlineDescending(list)
     }
 
     suspend fun addOpportunity(opportunity: PlacementOpportunity) = withContext(Dispatchers.IO) {
@@ -714,18 +734,6 @@ class PlaceVerifyRepository {
         try {
             firestore.collection("opportunities").document(driveId).delete().await()
         } catch (_: Exception) {}
-    }
-
-    suspend fun savedPlacementIds(): Set<String> = withContext(Dispatchers.IO) {
-        val uid = auth.currentUser?.uid ?: throw IllegalStateException("Please sign in.")
-        return@withContext firestore.collection("users").document(uid).collection("savedPlacements").get(Source.DEFAULT).await().documents.map { it.id }.toSet()
-    }
-
-    suspend fun setPlacementSaved(opportunityId: String, saved: Boolean) = withContext(Dispatchers.IO) {
-        val uid = auth.currentUser?.uid ?: throw IllegalStateException("Please sign in.")
-        val ref = firestore.collection("users").document(uid).collection("savedPlacements").document(opportunityId)
-        if (saved) ref.set(mapOf("savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).await()
-        else ref.delete().await()
     }
 
     // Applications

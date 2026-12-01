@@ -33,17 +33,13 @@ fun StudentDashboardScreen(
     notificationsCount: Int,
     onNavigateToDrives: () -> Unit,
     onNavigateToDetail: (String) -> Unit,
-    onNavigateToSaved: () -> Unit,
     onNavigateToApplications: () -> Unit,
     onNavigateToInterview: () -> Unit,
     onNavigateToResume: () -> Unit,
-    onNavigateToCompany: () -> Unit,
-    onNavigateToRegistrations: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onProfileClick: () -> Unit = {}
 ) {
     val verifiedDrives = opportunities.filter { it.isLegallyVerified() }
-    val savedCount = opportunities.count { it.isSaved }
 
     Column(
         modifier = Modifier
@@ -116,15 +112,6 @@ fun StudentDashboardScreen(
                 accentColor = Color(0xFF7C3AED),
                 modifier = Modifier.weight(1f),
                 onClick = onNavigateToApplications
-            )
-            DashboardStatChip(
-                label = "Saved",
-                value = savedCount.toString(),
-                icon = Icons.Default.Bookmark,
-                bgColor = SoftRoseBg,
-                accentColor = Color(0xFFE11D48),
-                modifier = Modifier.weight(1f),
-                onClick = onNavigateToSaved
             )
             DashboardStatChip(
                 label = "Alerts",

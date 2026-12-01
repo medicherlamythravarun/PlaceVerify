@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Work
@@ -29,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.getSecurityLevel
+import com.example.placeverify.data.hasHighCompensation
+import com.example.placeverify.data.isLegallyVerified
+import com.example.placeverify.data.isRiskFlagged
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.safeError
 import com.example.placeverify.ui.theme.*
@@ -48,6 +52,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
     var loadingDrives by remember { mutableStateOf(true) }
     var selectedId by remember(initial?.id) { mutableStateOf(initial?.id.orEmpty()) }
     var driveQuery by remember { mutableStateOf("") }
+    var driveCategoryFilter by remember { mutableStateOf("All") }
     var driveDate by remember { mutableStateOf("") }
     var focus by remember { mutableStateOf("All") }
     var report by remember { mutableStateOf<Map<*, *>?>(null) }
@@ -188,7 +193,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
             }
         }
 
-        // Selection Section Card
+        // Selection Section Card (2-Column Grid Layout + Category Filter Chips)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -219,6 +224,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                 } else if (drives.isEmpty()) {
                     Text("No campus drives found in your dataset.", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
                 } else {
+                    // Search Bar
                     OutlinedTextField(
                         value = driveQuery,
                         onValueChange = { driveQuery = it },
@@ -231,69 +237,140 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                             unfocusedContainerColor = PureWhite,
                             focusedBorderColor = DarkCharcoal,
                             unfocusedBorderColor = CardBorder
-                        )
+                        ),
+                        singleLine = true
                     )
 
-                    val filteredDrives = drives.filter {
-                        it.companyName.contains(driveQuery, ignoreCase = true) || it.title.contains(driveQuery, ignoreCase = true)
+                    // Relevant Drive Category Filters
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("All", "Verified", "High CTC", "Risky").forEach { cat ->
+                            val isSel = driveCategoryFilter == cat
+                            FilterChip(
+                                selected = isSel,
+                                onClick = { driveCategoryFilter = cat },
+                                label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DarkCharcoal,
+                                    selectedLabelColor = Color.White,
+                                    containerColor = PureWhite,
+                                    labelColor = DarkCharcoal
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSel,
+                                    borderColor = CardBorder,
+                                    selectedBorderColor = DarkCharcoal
+                                )
+                            )
+                        }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        filteredDrives.forEach { drive ->
-                            val isSelected = selectedId == drive.id
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedId = drive.id },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) SoftYellowSurface else PureWhite,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) PrimaryAmberYellow else CardBorder
-                                )
-                            ) {
+                    // Apply Search & Category Filters
+                    val filteredDrives = drives.filter { drive ->
+                        val matchesQuery = drive.companyName.contains(driveQuery, ignoreCase = true) ||
+                            drive.title.contains(driveQuery, ignoreCase = true)
+
+                        val secLevel = drive.getSecurityLevel()
+                        val matchesCategory = when (driveCategoryFilter) {
+                            "Verified" -> drive.isVerified || drive.legalVerificationStatus == "VERIFIED"
+                            "High CTC" -> drive.hasHighCompensation() || (drive.ctc.filter { it.isDigit() }.toIntOrNull() ?: 0) >= 10
+                            "Risky" -> secLevel == "RISKY" || drive.isRiskFlagged()
+                            else -> true
+                        }
+
+                        matchesQuery && matchesCategory
+                    }
+
+                    if (filteredDrives.isEmpty()) {
+                        Text("No placement drives match the active filters.", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
+                    } else {
+                        // 2-Column Grid Layout for Compact Drive Cards
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            filteredDrives.chunked(2).forEach { rowDrives ->
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = { selectedId = drive.id },
-                                        colors = RadioButtonDefaults.colors(selectedColor = DarkCharcoal)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${drive.companyName} — ${drive.title}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = DarkCharcoal
-                                        )
-                                        Text(
-                                            text = "Package: ${drive.ctc.ifBlank { "N/A" }} · Deadline: ${drive.deadline.ifBlank { "N/A" }}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MutedSlateGray
-                                        )
+                                    rowDrives.forEach { drive ->
+                                        val isSelected = selectedId == drive.id
+                                        val secLevel = drive.getSecurityLevel()
+                                        val (badgeBg, badgeColor, badgeLabel) = when {
+                                            drive.isVerified || drive.legalVerificationStatus == "VERIFIED" -> Triple(SoftGreenBg, SuccessGreen, "VERIFIED")
+                                            secLevel == "RISKY" -> Triple(SoftRoseBg, ErrorRed, "RISKY")
+                                            else -> Triple(SoftAmberBg, WarningAmber, "UNVERIFIED")
+                                        }
+
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { selectedId = drive.id },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isSelected) SoftYellowSurface else PureWhite,
+                                            shadowElevation = if (isSelected) 4.dp else 1.dp,
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) PrimaryAmberYellow else CardBorder
+                                            )
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = badgeBg
+                                                    ) {
+                                                        Text(
+                                                            text = badgeLabel,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = badgeColor
+                                                        )
+                                                    }
+
+                                                    RadioButton(
+                                                        selected = isSelected,
+                                                        onClick = { selectedId = drive.id },
+                                                        colors = RadioButtonDefaults.colors(selectedColor = DarkCharcoal),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = drive.companyName,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = DarkCharcoal,
+                                                    maxLines = 1
+                                                )
+
+                                                Text(
+                                                    text = drive.title,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MutedSlateGray,
+                                                    maxLines = 1
+                                                )
+
+                                                Text(
+                                                    text = "Package: ${drive.ctc.ifBlank { "N/A" }}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = DarkCharcoal
+                                                )
+                                            }
+                                        }
                                     }
 
-                                    val secLevel = drive.getSecurityLevel()
-                                    val (badgeBg, badgeColor, badgeLabel) = when {
-                                        drive.isVerified || drive.legalVerificationStatus == "VERIFIED" -> Triple(SoftGreenBg, SuccessGreen, "VERIFIED")
-                                        secLevel == "RISKY" -> Triple(SoftRoseBg, ErrorRed, "RISKY")
-                                        else -> Triple(SoftAmberBg, WarningAmber, "UNVERIFIED")
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = badgeBg
-                                    ) {
-                                        Text(
-                                            text = badgeLabel,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = badgeColor
-                                        )
+                                    if (rowDrives.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -301,7 +378,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                     }
                 }
 
-                // Focus Filter
+                // Focus Filter Area Selection
                 Text(
                     text = "Preparation Focus Area",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -346,11 +423,11 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                     if (busy) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Researching drive data...", color = Color.White)
+                        Text("Generating focused kit...", color = Color.White)
                     } else {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Generate Interview Preparation", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Generate $focus Preparation Kit", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -378,7 +455,6 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
             val overview = current["overview"] as? Map<*, *>
             val rounds = (current["rounds"] as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
             val sections = current["sections"] as? Map<*, *>
-            val practice = (current["practice"] as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
 
             // Overview Card
             overview?.let { ov ->
@@ -392,11 +468,29 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "${ov["company"]} — ${ov["role"]}",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = DarkCharcoal
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${ov["company"]} — ${ov["role"]}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = DarkCharcoal
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = SoftYellowSurface
+                            ) {
+                                Text(
+                                    text = "$focus Kit",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = DarkCharcoal
+                                )
+                            }
+                        }
+
                         Text(
                             text = "Package: ${ov["package"] ?: "N/A"}",
                             style = MaterialTheme.typography.bodySmall,
@@ -429,44 +523,40 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                 }
             }
 
-            // Campus Selection Rounds
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = PureWhite),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Campus Selection Process Rounds", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
-                    if (rounds.isEmpty()) {
-                        Text("1. Aptitude & Online Assessment Test\n2. Technical Interview Round\n3. HR & Cultural Fitment Assessment", style = MaterialTheme.typography.bodySmall, color = DarkCharcoal)
-                    } else {
-                        rounds.forEach { rnd ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(rnd["text"]?.toString().orEmpty(), style = MaterialTheme.typography.bodyMedium, color = DarkCharcoal)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Practice Questions Sections
+            // Practice Questions Sections Filtered STRICTLY by Selected Focus Area
             if (sections != null) {
-                listOf(
-                    "quantitative" to "Quantitative Aptitude",
-                    "logical" to "Logical Reasoning",
-                    "verbal" to "Verbal Ability",
-                    "mcq" to "Computer Science MCQs",
-                    "coding" to "Coding Questions",
-                    "technical" to "Technical Interview Questions",
-                    "hr" to "HR & Behavioral Questions",
-                    "roadmap" to "7-Day Preparation Roadmap"
-                ).forEach { (key, sectionTitle) ->
+                val sectionFilterList = when (focus) {
+                    "Online Assessment" -> listOf(
+                        "quantitative" to "Quantitative Aptitude (Online Assessment)",
+                        "logical" to "Logical Reasoning (Online Assessment)",
+                        "verbal" to "Verbal Ability (Online Assessment)",
+                        "mcq" to "Computer Science MCQs",
+                        "coding" to "Online Coding Assessment",
+                        "roadmap" to "7-Day Online Assessment Study Plan"
+                    )
+                    "Technical" -> listOf(
+                        "technical" to "Technical Interview Core Questions",
+                        "coding" to "Data Structures & Algorithms Questions",
+                        "mcq" to "Computer Science Core MCQs",
+                        "roadmap" to "7-Day Technical Interview Study Plan"
+                    )
+                    "HR" -> listOf(
+                        "hr" to "HR & Behavioral Interview Questions (STAR Method)",
+                        "roadmap" to "7-Day HR & Cultural Fit Preparation Plan"
+                    )
+                    else -> listOf(
+                        "quantitative" to "Quantitative Aptitude",
+                        "logical" to "Logical Reasoning",
+                        "verbal" to "Verbal Ability",
+                        "mcq" to "Computer Science MCQs",
+                        "coding" to "Coding Questions",
+                        "technical" to "Technical Interview Questions",
+                        "hr" to "HR & Behavioral Questions",
+                        "roadmap" to "7-Day Preparation Roadmap"
+                    )
+                }
+
+                sectionFilterList.forEach { (key, sectionTitle) ->
                     val rows = (sections[key] as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
                     if (rows.isNotEmpty()) {
                         Text(sectionTitle, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
@@ -500,7 +590,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
 
                                     if (answerText.isNotBlank()) {
                                         TextButton(onClick = { expanded = !expanded }) {
-                                            Text(if (expanded) "Hide Solution" else "Show Solution", color = DarkCharcoal, fontWeight = FontWeight.Bold)
+                                            Text(if (expanded) "Hide Solution / Answer" else "Show Solution / Answer", color = DarkCharcoal, fontWeight = FontWeight.Bold)
                                         }
                                         if (expanded) {
                                             Surface(
@@ -567,16 +657,9 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
         "skills" to skills
     )
 
-    val rounds = listOf(
-        mapOf("text" to "Round 1: Online Aptitude & Technical Screening Test", "category" to "Campus selection round", "origin" to "Campus Recruitment Process"),
-        mapOf("text" to "Round 2: Technical Interview (Data Structures, Algorithms & Projects)", "category" to "Campus selection round", "origin" to "Campus Recruitment Process"),
-        mapOf("text" to "Round 3: Advanced Technical / System Architecture & Design", "category" to "Campus selection round", "origin" to "Campus Recruitment Process"),
-        mapOf("text" to "Round 4: HR & Behavioral Assessment", "category" to "Campus selection round", "origin" to "Campus Recruitment Process")
-    )
-
     val quant = listOf(
-        mapOf("text" to "If a train running at 72 km/h crosses a 200m platform in 20 seconds, what is the length of the train?", "answer" to "Speed = 72 * (5/18) = 20 m/s. Total Distance = Speed * Time = 20 * 20 = 400m. Train Length = 400m - 200m = 200 meters.", "origin" to "Quantitative Aptitude"),
-        mapOf("text" to "A and B can complete a work in 12 days and 18 days respectively. How many days will they take working together?", "answer" to "1/12 + 1/18 = 5/36 per day. Time taken = 36/5 = 7.2 days.", "origin" to "Quantitative Aptitude")
+        mapOf("text" to "If a train running at 72 km/h crosses a 200m platform in 20 seconds, what is the length of the train?", "answer" to "Speed = 72 * (5/18) = 20 m/s. Total Distance = Speed * Time = 20 * 20 = 400m. Train Length = 400m - 200m = 200 meters.", "origin" to "Online Assessment Aptitude"),
+        mapOf("text" to "A and B can complete a work in 12 days and 18 days respectively. How many days will they take working together?", "answer" to "1/12 + 1/18 = 5/36 per day. Time taken = 36/5 = 7.2 days.", "origin" to "Online Assessment Aptitude")
     )
 
     val logical = listOf(
@@ -602,7 +685,7 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
             "approach" to "Dynamic Programming / Single-pass Kadane's algorithm",
             "timeComplexity" to "O(N)",
             "spaceComplexity" to "O(1)",
-            "origin" to "Coding Interview Questions"
+            "origin" to "Coding Assessment"
         ),
         mapOf(
             "text" to "Given a string, find the length of the longest substring without repeating characters.",
@@ -612,7 +695,7 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
             "approach" to "Two-pointer sliding window with Hash Set",
             "timeComplexity" to "O(N)",
             "spaceComplexity" to "O(min(N, M)) where M is alphabet size",
-            "origin" to "Coding Interview Questions"
+            "origin" to "Coding Assessment"
         )
     )
 
@@ -627,7 +710,7 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
             "text" to "What are ACID properties in Relational Database Management Systems?",
             "answer" to "Atomicity (all or nothing transactions), Consistency (database transitions from one valid state to another), Isolation (concurrent transactions execute independently), Durability (committed data is permanently stored).",
             "followUp" to "How does database indexing improve query speed and what is its overhead?",
-            "origin" to "DBMS & Systems"
+            "origin" to "DBMS & Systems Architecture"
         )
     )
 
@@ -644,15 +727,44 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
         )
     )
 
-    val roadmap = listOf(
-        mapOf("text" to "Day 1: Master core Quantitative Aptitude formulas, speed math, and Logical Reasoning series.", "answer" to "Focus on percentage, time-work, profit-loss, and seating arrangements."),
-        mapOf("text" to "Day 2: Review CS Fundamentals (OS, DBMS, SQL, Computer Networks).", "answer" to "Focus on ACID properties, indexing, process vs thread, and TCP/IP stack."),
-        mapOf("text" to "Day 3: Solve top 10 Arrays and Strings coding problems.", "answer" to "Practice sliding window, two pointers, and Kadane's algorithm."),
-        mapOf("text" to "Day 4: Practice Linked Lists, Stacks, Queues, and Binary Search.", "answer" to "Focus on reversing linked list, cycle detection, and binary search variations."),
-        mapOf("text" to "Day 5: Practice Trees, Graphs, and Dynamic Programming foundations.", "answer" to "Focus on BFS/DFS tree traversals, 0/1 Knapsack, and LCS."),
-        mapOf("text" to "Day 6: Mock Technical Interviews & Resume Project Walkthroughs.", "answer" to "Prepare 2-minute elevator pitch and detailed explanations for all resume projects."),
-        mapOf("text" to "Day 7: Final Behavioral / HR Prep and Revision.", "answer" to "Review STAR responses, company research, and relax before drive day.")
-    )
+    val roadmap = when (focus) {
+        "Online Assessment" -> listOf(
+            mapOf("text" to "Day 1: Speed Math & Percentage/Ratio Aptitude Practice", "answer" to "Solve 30 speed math and ratio/percentage questions under timed conditions."),
+            mapOf("text" to "Day 2: Logical Series & Pattern Recognition", "answer" to "Master number series, coding-decoding, and blood relation logic."),
+            mapOf("text" to "Day 3: Verbal Ability & Sentence Correction", "answer" to "Practice error spotting, synonyms/antonyms, and reading comprehension."),
+            mapOf("text" to "Day 4: Core CS MCQs (OS, DBMS, Computer Networks)", "answer" to "Review 50 top recurring CS fundamentals multiple-choice questions."),
+            mapOf("text" to "Day 5: Timed Coding Assessment (Arrays & Strings)", "answer" to "Solve 3 array/string coding problems within 45 minutes."),
+            mapOf("text" to "Day 6: Timed Coding Assessment (Hashing & Searching)", "answer" to "Solve 3 hashing/binary search problems within 45 minutes."),
+            mapOf("text" to "Day 7: Full OA Mock Exam & Time Management Strategy", "answer" to "Simulate 90-minute full Online Assessment under strict exam conditions.")
+        )
+        "Technical" -> listOf(
+            mapOf("text" to "Day 1: OS Core Concepts (Processes, Threads, Context Switching)", "answer" to "Master process management, synchronization, deadlocks, and memory management."),
+            mapOf("text" to "Day 2: DBMS & SQL Queries (Indexing, ACID, Normalization)", "answer" to "Write complex SQL joins, group by, subqueries, and review transaction isolation."),
+            mapOf("text" to "Day 3: Computer Networks & REST System Architecture", "answer" to "Review TCP/IP, HTTP/HTTPS methods, status codes, and API design."),
+            mapOf("text" to "Day 4: Data Structures (Arrays, Linked Lists, Stacks, Queues)", "answer" to "Solve top interview problems on linear data structures."),
+            mapOf("text" to "Day 5: Algorithms (Trees, Graphs, BFS/DFS, DP)", "answer" to "Solve binary tree traversals and dynamic programming foundations."),
+            mapOf("text" to "Day 6: Deep Dive into Resume Projects & Tech Stack Architecture", "answer" to "Prepare system architecture diagrams and code walk-throughs for your projects."),
+            mapOf("text" to "Day 7: Mock Technical Interview & Whiteboard Problem Solving", "answer" to "Conduct 45-minute live technical mock interview with verbal problem solving.")
+        )
+        "HR" -> listOf(
+            mapOf("text" to "Day 1: Construct STAR Method Framework for Past Projects", "answer" to "Draft Situation, Task, Action, and Result stories for key academic projects."),
+            mapOf("text" to "Day 2: Prepare Responses for Strengths, Weaknesses, and Failures", "answer" to "Frame honest self-assessments with constructive growth actions."),
+            mapOf("text" to "Day 3: Deep Research on $comp Culture & Recent News", "answer" to "Study $comp's mission statement, products, leadership, and engineering achievements."),
+            mapOf("text" to "Day 4: Draft 'Why $comp?' and 'Why $role?' Personal Pitch", "answer" to "Align personal career goals with $comp's values and engineering challenges."),
+            mapOf("text" to "Day 5: Practice Conflict Resolution & Teamwork Behavioral Scenarios", "answer" to "Prepare examples of handling project disagreements and team leadership."),
+            mapOf("text" to "Day 6: Prepare Smart Questions to Ask the HR / Campus Interviewer", "answer" to "Formulate 3 insightful questions about engineering culture and onboarding."),
+            mapOf("text" to "Day 7: HR Mock Interview & Body Language Polish", "answer" to "Practice confident voice modulation, posture, and elevator pitch.")
+        )
+        else -> listOf(
+            mapOf("text" to "Day 1: Master core Quantitative Aptitude formulas, speed math, and Logical Reasoning series.", "answer" to "Focus on percentage, time-work, profit-loss, and seating arrangements."),
+            mapOf("text" to "Day 2: Review CS Fundamentals (OS, DBMS, SQL, Computer Networks).", "answer" to "Focus on ACID properties, indexing, process vs thread, and TCP/IP stack."),
+            mapOf("text" to "Day 3: Solve top 10 Arrays and Strings coding problems.", "answer" to "Practice sliding window, two pointers, and Kadane's algorithm."),
+            mapOf("text" to "Day 4: Practice Linked Lists, Stacks, Queues, and Binary Search.", "answer" to "Focus on reversing linked list, cycle detection, and binary search variations."),
+            mapOf("text" to "Day 5: Practice Trees, Graphs, and Dynamic Programming foundations.", "answer" to "Focus on BFS/DFS tree traversals, 0/1 Knapsack, and LCS."),
+            mapOf("text" to "Day 6: Mock Technical Interviews & Resume Project Walkthroughs.", "answer" to "Prepare 2-minute elevator pitch and detailed explanations for all resume projects."),
+            mapOf("text" to "Day 7: Final Behavioral / HR Prep and Revision.", "answer" to "Review STAR responses, company research, and relax before drive day.")
+        )
+    }
 
     val sections = mapOf(
         "quantitative" to quant,
@@ -667,11 +779,9 @@ private fun buildLocalInterviewReport(drive: PlacementOpportunity, focus: String
 
     return mapOf(
         "overview" to overview,
-        "rounds" to rounds,
+        "rounds" to emptyList<Map<String, Any>>(),
         "sections" to sections,
         "practice" to (quant + logical + verbal + mcq + coding + tech + hr),
-        "sourced" to emptyList<Map<String, Any>>(),
-        "recentQuestions" to emptyList<Map<String, Any>>(),
         "status" to "READY"
     )
 }
