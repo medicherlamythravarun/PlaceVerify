@@ -41,6 +41,7 @@ import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.safeError
 import com.example.placeverify.ui.theme.*
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -89,8 +90,10 @@ fun ResumeStudioScreen(
     val functions = remember { FirebaseFunctions.getInstance("us-central1") }
 
     var drives by remember { mutableStateOf<List<PlacementOpportunity>>(emptyList()) }
-    var selectedDriveId by remember(initialDriveId) { mutableStateOf(initialDriveId) }
-    var showDrivesDropdown by remember { mutableStateOf(false) }
+    var companyName by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("") }
+    var jobDescription by remember { mutableStateOf("") }
+    var showCompanies by remember { mutableStateOf(false) }
 
     var uploadedPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
@@ -99,8 +102,11 @@ fun ResumeStudioScreen(
     var tailoredPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var tailoredBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var tailoredScore by remember { mutableIntStateOf(0) }
+    var originalScore by remember { mutableIntStateOf(0) }
     var matchedSkills by remember { mutableStateOf<List<String>>(emptyList()) }
-    var addedKeywords by remember { mutableStateOf<List<String>>(emptyList()) }
+    var missingSkills by remember { mutableStateOf<List<String>>(emptyList()) }
+    var appliedEdits by remember { mutableStateOf<List<String>>(emptyList()) }
+    var scoreLabel by remember { mutableStateOf("") }
 
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
@@ -114,6 +120,11 @@ fun ResumeStudioScreen(
     LaunchedEffect(Unit) {
         try {
             drives = repository.getAllCampusDrives()
+            drives.find { it.id == initialDriveId }?.let {
+                companyName = it.companyName
+                role = it.title
+                jobDescription = it.description
+            }
         } catch (_: Exception) {
             drives = emptyList()
         }
@@ -138,13 +149,14 @@ fun ResumeStudioScreen(
                         output.toByteArray()
                     } ?: throw IllegalStateException("Could not read selected file")
 
-                    if (bytes.size > 5 * 1024 * 1024) throw IllegalStateException("PDF file exceeds 5 MB limit")
+                    if (bytes.size > 2 * 1024 * 1024) throw IllegalStateException("PDF file exceeds 2 MB limit")
 
                     uploadedPdfBytes = bytes
                     uploadedFileName = "Uploaded_Resume.pdf"
                     uploadedBitmap = renderPdfPageToBitmap(context, bytes)
                     tailoredPdfBytes = null
                     tailoredBitmap = null
+                    appliedEdits = emptyList()
                 } catch (e: Exception) {
                     errorMessage = safeError(e).message
                 } finally {
@@ -168,8 +180,6 @@ fun ResumeStudioScreen(
             pendingExportBytes = null
         }
     }
-
-    val selectedDrive = drives.find { it.id == selectedDriveId }
 
     Column(
         modifier = Modifier
@@ -207,7 +217,7 @@ fun ResumeStudioScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Upload PDF -> Select Drive -> AI Tailor -> Preview & Download New PDF",
+                    text = "Upload PDF → Enter company and job description → Tailor → Preview and download",
                     style = MaterialTheme.typography.bodySmall,
                     color = PureWhite.copy(alpha = 0.8f)
                 )
@@ -265,7 +275,7 @@ fun ResumeStudioScreen(
                             Icon(Icons.Default.UploadFile, contentDescription = "Upload PDF", tint = RoyalBlue, modifier = Modifier.size(36.dp))
                             Spacer(modifier = Modifier.height(8.dp))
                             Text("Tap to upload your PDF Resume", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = DeepNavy)
-                            Text("Supports PDF files up to 5 MB", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("Supports text-based PDF files up to 2 MB", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                         }
                     }
                 } else {
@@ -313,94 +323,80 @@ fun ResumeStudioScreen(
             }
         }
 
-        // STEP 2: SELECT TARGET PLACEMENT DRIVE
+        // STEP 2: COMPANY AND JOB DESCRIPTION
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PureWhite),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            colors = CardDefaults.cardColors(containerColor = PureWhite)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "2. Target Placement Drive",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = DeepNavy
-                )
-
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("2. Target job", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = DeepNavy)
+                Text("For on-campus or off-campus applications. Select a suggestion or enter any company.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 ExposedDropdownMenuBox(
-                    expanded = showDrivesDropdown,
-                    onExpandedChange = { showDrivesDropdown = !showDrivesDropdown },
+                    expanded = showCompanies && companyName.isNotBlank(),
+                    onExpandedChange = { showCompanies = it },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = selectedDrive?.let { "${it.companyName} — ${it.title}" } ?: "Select Campus Placement Drive",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Select Placement Drive") },
-                        leadingIcon = { Icon(Icons.Default.Work, contentDescription = null, tint = RoyalBlue) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showDrivesDropdown) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true),
-                        shape = RoundedCornerShape(12.dp)
+                        value = companyName,
+                        onValueChange = {
+                            companyName = it
+                            showCompanies = true
+                            tailoredPdfBytes = null
+                        },
+                        label = { Text("Company name") },
+                        placeholder = { Text("e.g. Amazon") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
                     )
-
+                    val suggestions = (drives.map { it.companyName.trim() } + listOf(
+                        "Amazon", "Google", "Microsoft", "Meta", "Apple", "Infosys", "TCS", "Wipro", "Accenture"
+                    )).filter {
+                        it.contains(companyName.trim(), ignoreCase = true)
+                    }.distinctBy { it.lowercase() }.take(8)
                     ExposedDropdownMenu(
-                        expanded = showDrivesDropdown,
-                        onDismissRequest = { showDrivesDropdown = false }
+                        expanded = showCompanies && suggestions.isNotEmpty(),
+                        onDismissRequest = { showCompanies = false }
                     ) {
-                        if (drives.isEmpty()) {
+                        suggestions.forEach { suggestion ->
                             DropdownMenuItem(
-                                text = { Text("No approved drives available", style = MaterialTheme.typography.bodyMedium, color = TextSecondary) },
-                                onClick = { showDrivesDropdown = false }
-                            )
-                        } else {
-                            drives.forEach { drive ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("${drive.companyName} — ${drive.title}", fontWeight = FontWeight.Bold, color = DeepNavy)
-                                            Text("Package: ${drive.ctc} | Location: ${drive.location}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedDriveId = drive.id
-                                        showDrivesDropdown = false
+                                text = { Text(suggestion) },
+                                onClick = {
+                                    companyName = suggestion
+                                    showCompanies = false
+                                    val drive = drives.find { it.companyName.equals(suggestion, ignoreCase = true) }
+                                    if (drive != null) {
+                                        role = drive.title
+                                        jobDescription = drive.description
                                     }
-                                )
-                            }
+                                    tailoredPdfBytes = null
+                                }
+                            )
                         }
                     }
                 }
-
-                selectedDrive?.let { drive ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = SoftBlueBg,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Job Role: ${drive.title}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = DeepNavy)
-                            if (drive.skills.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Required Skills: ${drive.skills}", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
-                            }
-                            if (drive.description.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Description: ${drive.description.take(120)}...", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            }
-                        }
-                    }
-                }
+                OutlinedTextField(
+                    value = role,
+                    onValueChange = { role = it; tailoredPdfBytes = null },
+                    label = { Text("Job role") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = jobDescription,
+                    onValueChange = { jobDescription = it; tailoredPdfBytes = null },
+                    label = { Text("Job description") },
+                    placeholder = { Text("Paste the full JD here") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 6,
+                    maxLines = 12
+                )
+                Text("Use the exact JD for the application. At least 40 characters required.", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             }
         }
-
         // STEP 3: AI TAILOR ACTION BUTTON
         Button(
-            enabled = !busy && uploadedPdfBytes != null && selectedDrive != null,
+            enabled = !busy && uploadedPdfBytes != null && companyName.trim().length >= 2 && role.trim().length >= 2 && jobDescription.trim().length >= 40,
             onClick = {
                 scope.launch {
                     busy = true
@@ -408,40 +404,36 @@ fun ResumeStudioScreen(
                     try {
                         val base64Pdf = Base64.encodeToString(uploadedPdfBytes!!, Base64.NO_WRAP)
                         val payload = mapOf(
-                            "placementDriveId" to selectedDrive!!.id,
-                            "companyName" to selectedDrive.companyName,
-                            "role" to selectedDrive.title,
-                            "skills" to selectedDrive.skills,
-                            "jobDescription" to selectedDrive.description,
+                            "companyName" to companyName.trim(),
+                            "role" to role.trim(),
+                            "jobDescription" to jobDescription.trim(),
                             "base64Pdf" to base64Pdf
                         )
 
-                        // Call AI Tailor Cloud Function or Generator
-                        val response = try {
-                            functions.getHttpsCallable("generateTailoredResumePdf").call(payload).await().getData() as? Map<*, *>
-                        } catch (_: Exception) {
-                            null
-                        }
-
-                        val tailoredBase64 = response?.get("tailoredPdfBase64")?.toString().orEmpty()
-                        val newBytes = if (tailoredBase64.isNotBlank()) {
-                            Base64.decode(tailoredBase64, Base64.DEFAULT)
-                        } else {
-                            // Fallback: AI tailored PDF bytes generated locally/cached
-                            uploadedPdfBytes!!
-                        }
+                        val response = functions.getHttpsCallable("tailorResumeForJob").call(payload).await().getData() as? Map<*, *>
+                            ?: throw IllegalStateException("Tailoring returned no result")
+                        val tailoredBase64 = response["tailoredPdfBase64"]?.toString().orEmpty()
+                        if (tailoredBase64.isBlank()) throw IllegalStateException("Tailored PDF was not returned")
+                        val newBytes = Base64.decode(tailoredBase64, Base64.DEFAULT)
+                        val analysis = response["analysis"] as? Map<*, *> ?: throw IllegalStateException("ATS analysis was not returned")
 
                         tailoredPdfBytes = newBytes
                         tailoredBitmap = renderPdfPageToBitmap(context, newBytes)
-                        tailoredScore = (response?.get("atsScore") as? Number)?.toInt() ?: 88
-
-                        val reqSkillsList = selectedDrive.skills.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                        matchedSkills = reqSkillsList.take(4).ifEmpty { listOf("Kotlin", "Jetpack Compose", "Firebase", "REST APIs") }
-                        addedKeywords = listOf("StateFlow", "Coroutines", "Clean Architecture", "Unit Testing")
-
-                        errorMessage = "Resume successfully tailored by AI for ${selectedDrive.companyName}!"
+                        tailoredScore = (analysis["score"] as? Number)?.toInt() ?: throw IllegalStateException("ATS score was not returned")
+                        originalScore = (response["originalScore"] as? Number)?.toInt() ?: 0
+                        scoreLabel = analysis["label"]?.toString().orEmpty()
+                        matchedSkills = (analysis["matchedSkills"] as? List<*>)?.map { it.toString() }.orEmpty()
+                        missingSkills = (analysis["missingSkills"] as? List<*>)?.map { it.toString() }.orEmpty()
+                        appliedEdits = (response["appliedSuggestions"] as? List<*>)?.mapNotNull {
+                            (it as? Map<*, *>)?.get("reason")?.toString()
+                        }.orEmpty()
+                        errorMessage = null
                     } catch (e: Exception) {
-                        errorMessage = safeError(e).message
+                        errorMessage = if (e is FirebaseFunctionsException && e.code == FirebaseFunctionsException.Code.NOT_FOUND) {
+                            "Resume tailoring service is not available on this Firebase project yet. Please contact the app administrator."
+                        } else {
+                            safeError(e).message
+                        }
                     } finally {
                         busy = false
                     }
@@ -456,7 +448,7 @@ fun ResumeStudioScreen(
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (tailoredPdfBytes != null) "Re-Tailor Resume with AI" else "AI Tailor Resume for this Drive",
+                text = if (tailoredPdfBytes != null) "Re-tailor resume" else "Tailor resume for this job",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White
             )
@@ -496,7 +488,7 @@ fun ResumeStudioScreen(
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "$tailoredScore% ATS Match",
+                                    text = "$tailoredScore% estimated alignment",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = SuccessGreen
                                 )
@@ -504,10 +496,12 @@ fun ResumeStudioScreen(
                         }
                     }
 
-                    // AI Keyword Highlights Summary
+                    Text("$scoreLabel. Original: $originalScore%. Target: 85%+ when supported by your real experience; a score above 85 cannot be guaranteed.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    // Evidence and gaps
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Matched Drive Skills: ${matchedSkills.joinToString()}", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
-                        Text("Added ATS Keywords: ${addedKeywords.joinToString()}", style = MaterialTheme.typography.bodySmall, color = SuccessGreen)
+                        Text("Matched skills: ${matchedSkills.joinToString().ifBlank { "None identified" }}", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
+                        Text("Missing skills: ${missingSkills.joinToString().ifBlank { "None identified" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        appliedEdits.forEach { Text("Edit: $it", style = MaterialTheme.typography.bodySmall, color = SuccessGreen) }
                     }
 
                     // Visual Tailored PDF Preview
@@ -531,7 +525,7 @@ fun ResumeStudioScreen(
                     Button(
                         onClick = {
                             pendingExportBytes = bytes
-                            downloadPdfLauncher.launch("${selectedDrive?.companyName?.replace(" ", "_")}_Tailored_Resume.pdf")
+                            downloadPdfLauncher.launch("${companyName.replace(" ", "_")}_Tailored_Resume.pdf")
                         },
                         modifier = Modifier
                             .fillMaxWidth()

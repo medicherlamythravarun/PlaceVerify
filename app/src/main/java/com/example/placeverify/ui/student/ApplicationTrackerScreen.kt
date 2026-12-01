@@ -39,7 +39,7 @@ fun ApplicationTrackerScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
+  
         Spacer(modifier = Modifier.height(16.dp))
 
         if (applications.isEmpty()) {

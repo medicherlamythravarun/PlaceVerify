@@ -41,6 +41,9 @@ test('PDF and DOCX exports contain extractable approved text',async()=>{
  const pdf=await studio.exportResume(original,'PDF'),docx=await studio.exportResume(original,'DOCX');
  assert.equal(pdf.bytes.subarray(0,5).toString(),'%PDF-');assert.equal(docx.bytes.subarray(0,2).toString(),'PK');
  assert.match(await studio.extractFile('application/pdf',pdf.bytes.toString('base64')),/Kotlin/);
+ const pdfText=await studio.extractFile('application/pdf',pdf.bytes.toString('base64'));
+ assert.match(pdfText,/Education\nBSc Computer Science/);
+ assert.match(pdfText,/Projects\nBuilt a Kotlin Android app/);
  assert.match(await studio.extractFile('application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx.bytes.toString('base64')),/Kotlin/);
  const reordered='Technical Skills\nKotlin, SQL\nEducation\nBSc Computer Science\nProjects\nBuilt a Kotlin app.';
  const ordered=await studio.exportResume(reordered,'DOCX');const extracted=await studio.extractFile('application/vnd.openxmlformats-officedocument.wordprocessingml.document',ordered.bytes.toString('base64'));
