@@ -404,6 +404,89 @@ fun PVStatusChip(
 }
 
 @Composable
+fun ModernDashboardCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .height(132.dp)
+            .fillMaxWidth()
+            .border(1.dp, CardBorder, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(22.dp))
+        ) {
+            // Faded Large Watermark Icon in Bottom-Right
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor.copy(alpha = 0.09f),
+                modifier = Modifier
+                    .size(92.dp)
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 16.dp, y = 16.dp)
+            )
+
+            // Card Foreground Content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.Start
+            ) {
+                // Top-Left Circular Badge Icon
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor.copy(alpha = 0.12f),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Title & Subtitle at Bottom
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.2.sp
+                        ),
+                        color = TextCharcoal
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MutedSlateGray
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PVStatCard(
     label: String,
     value: String,
@@ -659,3 +742,60 @@ fun <T> PVFloatingNavigationBar(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
+@Composable
+private fun ModernDashboardGridPreview() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(OffWhiteBg)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ModernDashboardCard(
+                title = "Appointments",
+                subtitle = "Check",
+                icon = Icons.Default.Info,
+                accentColor = Color(0xFF6366F1),
+                onClick = {},
+                modifier = Modifier.weight(1f)
+            )
+            ModernDashboardCard(
+                title = "Records",
+                subtitle = "Upload",
+                icon = Icons.Default.Search,
+                accentColor = Color(0xFF10B981),
+                onClick = {},
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ModernDashboardCard(
+                title = "Prescriptions",
+                subtitle = "Create",
+                icon = Icons.Default.Warning,
+                accentColor = Color(0xFFF59E0B),
+                onClick = {},
+                modifier = Modifier.weight(1f)
+            )
+            ModernDashboardCard(
+                title = "Symptoms",
+                subtitle = "Checker",
+                icon = Icons.Default.CheckCircle,
+                accentColor = Color(0xFF8B5CF6),
+                onClick = {},
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+

@@ -2,6 +2,7 @@ package com.example.placeverify.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,19 +16,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.ui.theme.*
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class DrawerMenuItem(
     val id: String,
@@ -63,6 +67,13 @@ fun PerspectiveDrawerLayout(
             .fillMaxSize()
             .background(DarkCharcoal)
     ) {
+        // Slow Wavy Animated Background in Menu
+        WavyMenuBackground(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(260.dp)
+        )
+
         // Dark Charcoal Navigation Drawer Menu Content
         Column(
             modifier = Modifier
@@ -254,3 +265,100 @@ fun PerspectiveDrawerLayout(
         }
     }
 }
+
+@Composable
+fun WavyMenuBackground(
+    modifier: Modifier = Modifier
+) {
+    var timeNanos by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { frameTimeNanos ->
+                timeNanos = frameTimeNanos
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val currentFrame = timeNanos
+        if (currentFrame < 0L) return@Canvas
+
+        val time = currentFrame / 1_000_000_000f
+        val width = size.width
+        val height = size.height
+
+        // 1. Soft Amber Glowing Wave
+        val path1 = Path().apply {
+            moveTo(0f, height * 0.25f)
+            var x = 0f
+            val step = 10.dp.toPx()
+            while (x <= width) {
+                val y = height * 0.25f + sin(x * 0.015f + time * 0.7f) * 30.dp.toPx() + cos(x * 0.008f + time * 0.4f) * 15.dp.toPx()
+                lineTo(x, y)
+                x += step
+            }
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        drawPath(
+            path = path1,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    PrimaryAmberYellow.copy(alpha = 0.07f),
+                    Color.Transparent
+                )
+            )
+        )
+
+        // 2. Deep Royal Blue Wave
+        val path2 = Path().apply {
+            moveTo(0f, height * 0.55f)
+            var x = 0f
+            val step = 10.dp.toPx()
+            while (x <= width) {
+                val y = height * 0.55f + cos(x * 0.012f + time * 0.5f) * 40.dp.toPx() + sin(x * 0.005f + time * 0.3f) * 20.dp.toPx()
+                lineTo(x, y)
+                x += step
+            }
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        drawPath(
+            path = path2,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF3B82F6).copy(alpha = 0.08f),
+                    Color.Transparent
+                )
+            )
+        )
+
+        // 3. Ambient Bottom Wave
+        val path3 = Path().apply {
+            moveTo(0f, height * 0.8f)
+            var x = 0f
+            val step = 10.dp.toPx()
+            while (x <= width) {
+                val y = height * 0.8f + sin(x * 0.018f - time * 0.6f) * 25.dp.toPx()
+                lineTo(x, y)
+                x += step
+            }
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        drawPath(
+            path = path3,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    PrimaryAmberYellow.copy(alpha = 0.05f),
+                    Color.Transparent
+                )
+            )
+        )
+    }
+}
+

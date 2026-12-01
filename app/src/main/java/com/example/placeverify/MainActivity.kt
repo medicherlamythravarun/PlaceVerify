@@ -4,7 +4,9 @@ import android.os.Bundle
 import android.os.Build
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +39,19 @@ class MainActivity : ComponentActivity() {
         if ((Build.VERSION.SDK_INT >= 33) && (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED))
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         FirebaseAuth.getInstance().addAuthStateListener(authListener)
-        enableEdgeToEdge()
+
+        // Force dark status bar icons (time, wifi, battery) for light canvas backgrounds
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT
+            )
+        )
+
         setContent {
             PlaceVerifyTheme {
                 Surface(

@@ -112,21 +112,51 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Analytics Metric Cards Grid
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricBox(title = "Approved Drives", value = counts.approved, icon = Icons.Default.VerifiedUser, modifier = Modifier.weight(1f), onClick = onNavigateToVerifications)
-            MetricBox(title = "College Users", value = counts.users, icon = Icons.Default.People, modifier = Modifier.weight(1f), onClick = onNavigateToUsers)
-        }
+        // Analytics Metric Cards Grid (2x2)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Approved Drives",
+                    subtitle = "${counts.approved} Verified",
+                    icon = Icons.Default.VerifiedUser,
+                    accentColor = Color(0xFF6366F1),
+                    onClick = onNavigateToVerifications,
+                    modifier = Modifier.weight(1f)
+                )
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "College Users",
+                    subtitle = "${counts.users} Accounts",
+                    icon = Icons.Default.People,
+                    accentColor = Color(0xFF10B981),
+                    onClick = onNavigateToUsers,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricBox(title = "Pending Approvals", value = counts.pending, icon = Icons.Default.HourglassTop, modifier = Modifier.weight(1f), onClick = onNavigateToVerifications)
-            MetricBox(title = "Scam Shield Reports", value = counts.reports, icon = Icons.Default.GppBad, modifier = Modifier.weight(1f), onClick = onNavigateToMisinformation)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Pending Queue",
+                    subtitle = "${counts.pending} Approvals",
+                    icon = Icons.Default.HourglassTop,
+                    accentColor = Color(0xFFF59E0B),
+                    onClick = onNavigateToVerifications,
+                    modifier = Modifier.weight(1f)
+                )
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Scam Shield",
+                    subtitle = "${counts.reports} Reports",
+                    icon = Icons.Default.GppBad,
+                    accentColor = Color(0xFFEF4444),
+                    onClick = onNavigateToMisinformation,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         counts.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -159,51 +189,7 @@ fun AdminDashboardScreen(
     }
 }
 
-@Composable
-fun MetricBox(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit = {}
-) {
-    Card(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = DarkCharcoal.copy(alpha = 0.7f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = DarkCharcoal
-            )
-        }
-    }
-}
+
 
 @Composable
 fun SystemStatRow(label: String, status: String) {

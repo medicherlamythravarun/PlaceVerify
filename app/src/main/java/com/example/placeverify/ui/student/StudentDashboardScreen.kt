@@ -1,7 +1,6 @@
 package com.example.placeverify.ui.student
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -90,38 +89,51 @@ fun StudentDashboardScreen(
             }
         }
 
-        // Quick Metrics Stat Chips Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            DashboardStatChip(
-                label = "Active Drives",
-                value = opportunities.size.toString(),
-                icon = Icons.Default.Work,
-                bgColor = SoftBlueBg,
-                accentColor = DarkCharcoal,
-                modifier = Modifier.weight(1f),
-                onClick = onNavigateToDrives
-            )
-            DashboardStatChip(
-                label = "Applications",
-                value = applicationsCount.toString(),
-                icon = Icons.AutoMirrored.Filled.Assignment,
-                bgColor = SoftPurpleBg,
-                accentColor = Color(0xFF7C3AED),
-                modifier = Modifier.weight(1f),
-                onClick = onNavigateToApplications
-            )
-            DashboardStatChip(
-                label = "Alerts",
-                value = notificationsCount.toString(),
-                icon = Icons.Default.Notifications,
-                bgColor = SoftAmberBg,
-                accentColor = WarningAmber,
-                modifier = Modifier.weight(1f),
-                onClick = onNavigateToNotifications
-            )
+        // 2x2 Grid of Modern Action Dashboard Cards
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Active Drives",
+                    subtitle = "${opportunities.size} Available",
+                    icon = Icons.Default.Work,
+                    accentColor = Color(0xFF6366F1),
+                    onClick = onNavigateToDrives,
+                    modifier = Modifier.weight(1f)
+                )
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Applications",
+                    subtitle = "$applicationsCount Submitted",
+                    icon = Icons.AutoMirrored.Filled.Assignment,
+                    accentColor = Color(0xFF10B981),
+                    onClick = onNavigateToApplications,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Resume Studio",
+                    subtitle = "AI Resume Builder",
+                    icon = Icons.Default.Description,
+                    accentColor = Color(0xFFF59E0B),
+                    onClick = onNavigateToResume,
+                    modifier = Modifier.weight(1f)
+                )
+                com.example.placeverify.ui.components.ModernDashboardCard(
+                    title = "Alerts & Info",
+                    subtitle = "$notificationsCount Unread",
+                    icon = Icons.Default.Notifications,
+                    accentColor = Color(0xFF8B5CF6),
+                    onClick = onNavigateToNotifications,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         // Recent Verified Drives Section
@@ -175,48 +187,4 @@ fun StudentDashboardScreen(
     }
 }
 
-@Composable
-private fun DashboardStatChip(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    bgColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier
-            .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(SoftYellowSurface),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(imageVector = icon, contentDescription = label, tint = DarkCharcoal, modifier = Modifier.size(18.dp))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = DarkCharcoal
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MutedSlateGray
-            )
-        }
-    }
-}
+
