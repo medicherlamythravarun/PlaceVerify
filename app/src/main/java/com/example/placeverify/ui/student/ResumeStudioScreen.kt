@@ -113,7 +113,7 @@ fun ResumeStudioScreen(
 
     LaunchedEffect(Unit) {
         try {
-            drives = repository.getOpportunities().filter { it.isVerified }
+            drives = repository.getAllCampusDrives()
         } catch (_: Exception) {
             drives = emptyList()
         }

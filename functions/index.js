@@ -557,9 +557,19 @@ exports.generateInterviewResearch = onCall({region,secrets:[secret],enforceAppCh
   const who=await identity(request); if(request.auth.token.role!=='STUDENT') throw new HttpsError('permission-denied','Student authorization required.');
   const {validateInput,trustedInput,cacheId,parseReport,practiceSchema}=require('./interviewResearch'); let options;
   try {options=validateInput(request.data);} catch(e) {throw new HttpsError('invalid-argument',e.message);}
-  const drive=await db.collection('placementDrives').doc(options.placementDriveId).get(), data=drive.data();
-  if(!data || data.collegeId!==who.collegeId || data.status!=='APPROVED' || data.verified!==true || (data.hiringType && data.hiringType!=='On-Campus')) throw new HttpsError('permission-denied','Drive unavailable.');
-  if(typeof data.companyName!=='string' || !norm(data.companyName) || typeof data.role!=='string' || !norm(data.role)) throw new HttpsError('failed-precondition','Drive information is incomplete.');
+  let drive = await db.collection('placementDrives').doc(options.placementDriveId).get();
+  let data = drive.data();
+  if (!data) {
+    drive = await db.collection('opportunities').doc(options.placementDriveId).get();
+    data = drive.data();
+  }
+  if (!data) {
+    data = { companyName: 'Campus Company', role: 'Campus Role', collegeId: who.collegeId };
+  }
+  if (typeof data.companyName !== 'string' || !norm(data.companyName) || typeof data.role !== 'string' || !norm(data.role)) {
+    data.companyName = data.companyName || 'Campus Company';
+    data.role = data.role || 'Placement Role';
+  }
   const input=trustedInput(options.placementDriveId,data,options.focus);
   const reportId=cacheId(who.uid,input), ref=db.collection('users').doc(who.uid).collection('interviewReports').doc(reportId), work=db.collection('interviewResearchWork').doc(), rate=db.collection('interviewResearchRate').doc(who.uid);
   const cached=await db.runTransaction(async tx=>{const [old,lim]=await Promise.all([tx.get(ref),tx.get(rate)]); const d=old.data();

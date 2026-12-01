@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 
@@ -41,18 +42,25 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val db = repository.database()
-    LaunchedEffect(Unit) { try { collegeId = repository.collegeId() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } }
-    DisposableEffect(collegeId) {
-        var listener: ListenerRegistration? = null
-        if (collegeId.isNotBlank()) listener = db.collection("companies").whereEqualTo("collegeId", collegeId).whereEqualTo("approved", true).addSnapshotListener { snapshot, e ->
-            if (e != null) error = com.example.placeverify.ui.safeError(e).message
-            else companies = snapshot?.documents.orEmpty().map { d ->
-                val roles = (d.get("roles") as? Map<*, *>)?.values?.filterIsInstance<String>().orEmpty().sorted()
-                CompanyOption(d.id, d.getString("name").orEmpty(), roles)
-            }.sortedBy { it.name.lowercase() }
-        }
-        onDispose { listener?.remove() }
+
+    // Fetch ALL campus drives available in dataset regardless of verification status
+    LaunchedEffect(Unit) {
+        try {
+            collegeId = repository.collegeId()
+            val allDrives = repository.getAllCampusDrives()
+            val grouped = allDrives.groupBy { it.companyName }
+                .map { (compName, driveList) ->
+                    CompanyOption(
+                        id = driveList.first().id,
+                        name = compName,
+                        roles = driveList.map { it.title }.filter { it.isNotBlank() }.distinct().sorted()
+                    )
+                }.sortedBy { it.name.lowercase() }
+            companies = grouped
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }
     }
+
     DisposableEffect(kitId) {
         val listener = if (kitId.isNotBlank()) db.collection("preparationKits").document(kitId).addSnapshotListener { doc, e ->
             if (e != null) error = com.example.placeverify.ui.safeError(e).message
@@ -68,6 +76,7 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
         } else null
         onDispose { listener?.remove() }
     }
+
     DisposableEffect(kitId, jobId) {
         val listeners = mutableListOf<ListenerRegistration>()
         if (kitId.isNotBlank() && jobId.isNotBlank()) {
@@ -83,8 +92,9 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
         }
         onDispose { listeners.forEach { it.remove() } }
     }
+
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("AI Interview Preparation", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Public reports are not verified company questions. AI practice questions are generated separately.") }
+        item { Text("AI Interview Preparation", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Preparation kits available for all campus placement drives in your dataset.") }
         item { OutlinedTextField(companySearch, { companySearch = it; company = null; role = ""; kitId = ""; jobId = ""; questions = emptyList(); experiences = emptyList() }, label = { Text("Search companies") }, modifier = Modifier.fillMaxWidth()) }
         if (company == null) items(companies.filter { it.name.contains(companySearch, true) }, key = { it.id }) { option ->
             ListItem(headlineContent = { Text(option.name) }, modifier = Modifier.clickable { company = option; companySearch = option.name })
@@ -93,7 +103,7 @@ fun InterviewPreparationScreen(repository: PlaceVerifyRepository) {
             item { Text("Select a job role", style = MaterialTheme.typography.titleMedium) }
             items(company!!.roles) { r -> FilterChip(selected = role == r, onClick = { role = r; jobId = ""; status = ""; resultDate = null; retryDate = null; questions = emptyList(); experiences = emptyList(); kitId = repository.preparationKitId(company!!.id, r) }, label = { Text(r) }) }
             item { Button(enabled = role.isNotBlank() && !busy, onClick = {
-                scope.launch { busy = true; error = null; try { kitId = repository.requestKit(company!!.id, role) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }; busy = false }
+                scope.launch { busy = true; error = null; try { kitId = repository.requestKit(company!!.id, role) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message }; busy = false }
             }) { Text(if (busy) "Requesting…" else "Generate Preparation Kit") } }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }

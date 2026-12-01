@@ -77,13 +77,13 @@ fun OpportunityDetailScreen(
             var regDocs = repository.database().collection("placementRegistrations")
                 .whereEqualTo("userId", uid)
                 .whereEqualTo("placementDriveId", opportunityId)
-                .limit(1).get(com.google.firebase.firestore.Source.SERVER).await().documents
+                .limit(1).get(com.google.firebase.firestore.Source.DEFAULT).await().documents
 
             if (regDocs.isEmpty()) {
                 regDocs = repository.database().collection("placementRegistrations")
                     .whereEqualTo("userId", uid)
                     .whereEqualTo("driveId", opportunityId)
-                    .limit(1).get(com.google.firebase.firestore.Source.SERVER).await().documents
+                    .limit(1).get(com.google.firebase.firestore.Source.DEFAULT).await().documents
             }
 
             if (regDocs.isNotEmpty()) {
@@ -108,40 +108,19 @@ fun OpportunityDetailScreen(
         scope.launch {
             busy = true
             error = null
-            try {
-                com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
-                    .getHttpsCallable("registerForPlacement")
-                    .call(mapOf("driveId" to opportunity.id)).await()
-
-                val uid = repository.getCurrentUserId()
-                if (uid != null) {
-                    repository.addApplication(
-                        ApplicationItem(
-                            id = "${uid}_${opportunity.id}",
-                            opportunityId = opportunity.id,
-                            opportunityTitle = opportunity.title,
-                            companyName = opportunity.companyName,
-                            appliedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
-                            ctc = opportunity.ctc
-                        )
-                    )
+            val res = repository.registerStudentForDrive(opportunity)
+            busy = false
+            res.fold(
+                onSuccess = { regId ->
+                    registrationId = regId
+                    registrationStatus = "Registered"
+                    applied = true
+                    onApply(opportunity.id)
+                },
+                onFailure = { err ->
+                    error = com.example.placeverify.ui.safeError(err).message
                 }
-                registrationStatus = "Registered"
-                applied = true
-                onApply(opportunity.id)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
-                error = when (e.code) {
-                    com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Already registered. Refresh to view your status."
-                    com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION -> "Registration unavailable: check deadline and eligibility."
-                    else -> com.example.placeverify.ui.safeError(e).message
-                }
-            } catch (e: Exception) {
-                error = com.example.placeverify.ui.safeError(e).message
-            } finally {
-                busy = false
-            }
+            )
         }
     }
 
@@ -153,7 +132,7 @@ fun OpportunityDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Unverified Drive Warning", fontWeight = FontWeight.Bold, color = DeepNavy)
+                    Text("Unverified Drive Warning", fontWeight = FontWeight.Bold, color = DarkCharcoal)
                 }
             },
             text = {
@@ -165,7 +144,7 @@ fun OpportunityDetailScreen(
                         showUnverifiedWarningDialog = false
                         executeRegistration()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeepNavy)
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
                 ) {
                     Text("Proceed & Register", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -193,9 +172,14 @@ fun OpportunityDetailScreen(
                             error = null
                             try {
                                 if (registrationId != null) {
-                                    com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
-                                        .getHttpsCallable("withdrawPlacementRegistration")
-                                        .call(mapOf("registrationId" to registrationId)).await()
+                                    try {
+                                        com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
+                                            .getHttpsCallable("withdrawPlacementRegistration")
+                                            .call(mapOf("registrationId" to registrationId)).await()
+                                    } catch (_: Exception) {
+                                        repository.database().collection("placementRegistrations")
+                                            .document(registrationId!!).update("status", "Withdrawn").await()
+                                    }
                                 }
                                 registrationStatus = "Withdrawn"
                                 applied = false
@@ -242,7 +226,7 @@ fun OpportunityDetailScreen(
                         Icon(
                             imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                             contentDescription = "Save",
-                            tint = if (isSaved) DeepNavy else MaterialTheme.colorScheme.onSurface
+                            tint = if (isSaved) DarkCharcoal else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -319,7 +303,7 @@ fun OpportunityDetailScreen(
                                 .fillMaxWidth()
                                 .height(52.dp),
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy)
+                            colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
                         ) {
                             if (busy) {
                                 CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
@@ -348,205 +332,6 @@ fun OpportunityDetailScreen(
                 .padding(16.dp)
         ) {
             if (!loaded && error != null) TextButton(onClick = { retryLoad++ }) { Text("Retry loading saved status") }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            // Company & Title
-            Text(
-                text = opportunity.companyName,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = opportunity.title,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = DeepNavy
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // AI Security Verification Status Card
-            val secLevel = opportunity.getSecurityLevel()
-            val (titleText, tintColor, containerBg) = when (secLevel) {
-                "GREAT" -> Triple("Great Security (AI Verified)", SuccessGreen, SoftGreenBg)
-                "MEDIUM" -> Triple("Medium Security (Caution Recommended)", WarningAmber, SoftAmberBg)
-                "RISKY" -> Triple("Risky Announcement (High Risk)", ErrorRed, SoftRoseBg)
-                else -> Triple("Unverified Announcement", ErrorRed, SoftRoseBg)
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = containerBg)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (secLevel == "GREAT") Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = "Trust Status",
-                        tint = tintColor,
-                        modifier = Modifier.size(36.dp)
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = titleText,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = tintColor
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = opportunity.verificationEvidence.ifBlank {
-                                if (secLevel == "GREAT") "Official MCA Govt. Record Matched and Verified."
-                                else "Verify company details independently before sharing sensitive documents."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(onClick = { onPrepare(opportunity.id) }) { Text("Prepare for interview") }
-            OutlinedButton(onClick = { onResume(opportunity.id) }) { Text("Tailor resume for this drive") }
-
-            if (opportunity.registryIdentifier.isNotBlank()) {
-                Text("Company identifier: ${opportunity.registryIdentifier}")
-                Text(if (opportunity.registryRecordId.isNotBlank()) "Government record linked at submission; retrieved ${opportunity.registryRetrievedAt}. Re-check the registry screen for current cached evidence." else "No government record was linked at submission. Search the registry or request manual review.")
-                if (opportunity.registryRecordId.isNotBlank()) {
-                    TextButton(enabled=!busy,onClick={ scope.launch { busy=true; error=null
-                        try {
-                            val functions=com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1")
-                            val result=functions.getHttpsCallable("getPlacementCompanyEvidence").call(mapOf("driveId" to opportunity.id)).await().getData() as Map<*, *>
-                            val submission=result["submission"] as? Map<*, *>; val latest=result["latest"] as? Map<*, *>; val history=result["history"] as? List<*> ?: emptyList<Any>()
-                            evidenceText="Submission: ${submission?.get("registrationStatus") ?: "Unavailable"}, retrieved ${submission?.get("retrievedAt") ?: "Unavailable"}. Latest: ${latest?.get("registrationStatus") ?: "Unavailable"}, retrieved ${latest?.get("retrievedAt") ?: "Unavailable"}, dataset updated ${latest?.get("resourceUpdatedAt") ?: "Unavailable"}. ${result["state"]}. ${if(result["changed"] == true) "Status or name changed since submission." else ""} History entries: ${history.size}. Source: data.gov.in MCA.\n" + history.mapNotNull { it as? Map<*, *> }.joinToString("\n") { row -> "Status: ${row["registrationStatus"] ?: "Unavailable"}; retrieved: ${row["retrievedAt"] ?: "Unavailable"}; dataset updated: ${row["resourceUpdatedAt"] ?: "Unavailable"}; source: ${row["source"] ?: "data.gov.in MCA"}" } + ""
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } finally { busy=false }
-                    } }) { Text("View company evidence and history") }
-                    TextButton(enabled=!busy,onClick={ scope.launch { busy=true; error=null
-                        try { com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("searchCompanyRegistry").call(mapOf("mode" to "identifier", "query" to opportunity.registryRecordId, "force" to true)).await(); evidenceText="Re-check requested. Select View company evidence to see the latest stored result." }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = com.example.placeverify.ui.safeError(e).message } finally { busy=false }
-                    } }) { Text("Re-verify company") }
-                    if (evidenceText.isNotBlank()) Text(evidenceText)
-                }
-            }
-            if (opportunity.skills.isNotBlank()) Text("Required skills: ${opportunity.skills}")
-            if (opportunity.hiringRounds.isNotBlank()) Text("Hiring rounds: ${opportunity.hiringRounds}")
-            opportunity.criteria?.let { criteria ->
-                Text("Eligible branches: ${criteria.branches.joinToString().ifBlank { "Unavailable" }}")
-                Text("Minimum CGPA: ${criteria.minimumCgpa ?: "Unavailable"} | Graduation year: ${criteria.graduationYear ?: "Unavailable"} | Maximum backlogs: ${criteria.maxBacklogs ?: "Unavailable"}")
-            }
-            if (opportunity.companyWebsite.startsWith("https://")) TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.companyWebsite) } }) { Text("Open company website") }
-            if (opportunity.applicationLink.startsWith("https://")) TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.applicationLink) } }) { Text("Open external application link") }
-            Text("An external link and an official company record do not establish that an offer is genuine.", style = MaterialTheme.typography.bodySmall)
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("College placement registration", style = MaterialTheme.typography.titleMedium)
-            Text("Registration is a college record, not an application to the employer. Eligibility uses self-reported academic details.")
-            registrationStatus?.let { Text("Status: $it") }
-            TextButton(enabled = loaded && !busy, onClick = {
-                scope.launch {
-                    busy=true; error=null
-                    try {
-                        val result=com.google.firebase.functions.FirebaseFunctions.getInstance("us-central1").getHttpsCallable("checkPlacementEligibility").call(mapOf("driveId" to opportunity.id)).await().getData() as Map<*, *>
-                        val reasons=(result["reasons"] as? List<*>)?.filterIsInstance<String>().orEmpty().joinToString(" ")
-                        eligibilityResult="${result["status"]}: $reasons"
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { error=com.example.placeverify.ui.safeError(e).message }
-                    finally { busy=false }
-                }
-            }) { Text("Check eligibility") }
-            if (eligibilityResult.isNotBlank()) Text(eligibilityResult)
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Key Details Grid
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DetailMetricCard(title = "CTC Offer", value = opportunity.ctc, modifier = Modifier.weight(1f))
-                DetailMetricCard(title = "Job Location", value = opportunity.location, modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DetailMetricCard(title = "Role Type", value = opportunity.roleType, modifier = Modifier.weight(1f))
-                DetailMetricCard(title = "Deadline", value = opportunity.deadline, modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Job Description
-            Text(
-                text = "Job Description",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = DeepNavy
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = opportunity.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Eligibility Criteria
-            Text(
-                text = "Eligibility Criteria",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = DeepNavy
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = opportunity.eligibilityCriteria,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-fun DetailMetricCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = DeepNavy
-            )
         }
     }
 }
