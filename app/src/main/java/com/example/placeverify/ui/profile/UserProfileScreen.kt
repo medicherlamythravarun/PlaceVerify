@@ -177,7 +177,7 @@ fun UserProfileScreen(
                         Button(onClick = { model.profile(true) }) { Text("Retry") }
                         TextButton(onClick = { repository.signOut(); onLogout() }) { Text("Sign out") }
                     }
-                    else -> CircularProgressIndicator(color = DeepNavy)
+                    else -> com.example.placeverify.ui.components.PVSquareLoader(message = "Loading user profile...")
                 }
             }
         } else {

@@ -324,7 +324,7 @@ fun OpportunityDetailScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
                         ) {
                             if (busy) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+                                com.example.placeverify.ui.components.PVSquareLoader(message = "Processing placement registration...")
                             } else {
                                 Text(
                                     text = when {

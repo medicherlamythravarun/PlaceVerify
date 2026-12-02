@@ -265,8 +265,8 @@ private fun SessionGate(repository: PlaceVerifyRepository, role: String, onSignO
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { message = com.example.placeverify.ui.safeError(e).message }
     }
-    if (authorized) content() else if (missingCollege) com.example.placeverify.ui.auth.MembershipScreen(admin = false, onRefreshClaims = { attempt++ }, onSignOut = onSignOut) else Column(Modifier.padding(24.dp)) {
-        if (message == null) CircularProgressIndicator() else {
+    if (authorized) content() else if (missingCollege) com.example.placeverify.ui.auth.MembershipScreen(admin = false, onRefreshClaims = { attempt++ }, onSignOut = onSignOut) else {
+        if (message == null) com.example.placeverify.ui.components.PVSquareLoader(message = "Syncing session...") else Column(Modifier.padding(24.dp)) {
             Text(message!!)
             Button(onClick = { attempt++ }) { Text("Retry") }
             TextButton(onClick = onSignOut) { Text("Sign out") }

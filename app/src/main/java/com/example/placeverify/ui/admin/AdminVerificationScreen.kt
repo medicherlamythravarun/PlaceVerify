@@ -199,7 +199,7 @@ private fun AdminVerificationHistoryScreen(onBack:()->Unit) {
         TextButton(onClick=onBack){Text("Back to review queue")}
         Text("Company verification history",style=MaterialTheme.typography.titleLarge)
         error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-        if(loading) CircularProgressIndicator()
+        if(loading) com.example.placeverify.ui.components.PVSquareLoader(message = "Loading verification history...")
         TextButton(enabled=!loading,onClick={load()}){Text("Refresh")}
         if(!loading && error==null && rows.isEmpty())Text("No reviewed drives in this college.")
         associated.takeIf{it.isNotBlank()}?.let{Text(it)}

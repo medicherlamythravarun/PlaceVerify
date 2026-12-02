@@ -72,7 +72,7 @@ fun MembershipScreen(admin: Boolean, onRefreshClaims: () -> Unit = {}, onSignOut
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text(if (admin) "Membership requests" else "College membership", style=MaterialTheme.typography.headlineSmall)
         if (!admin) Text("Membership and officer access require an administrator's approval. Academic information is self-reported.")
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) com.example.placeverify.ui.components.PVSquareLoader(message = "Processing request...")
         if (state.message.isNotBlank()) Text(state.message, color=MaterialTheme.colorScheme.error)
         if (!admin && state.requests.none { it.status in listOf("PENDING","PROCESSING","APPROVED") }) {
             if (state.colleges.isEmpty()) Text("No colleges are configured. Contact your administrator.")

@@ -650,6 +650,10 @@ fun CreateAnnouncementScreen(
                     }
                 }
             }
+
+            if (publishing) {
+                com.example.placeverify.ui.components.PVSquareLoader(message = if (saveDraft) "Saving draft..." else "Publishing drive announcement...")
+            }
         }
     }
 }

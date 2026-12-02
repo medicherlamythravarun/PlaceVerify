@@ -213,14 +213,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
                 )
 
                 if (loadingDrives) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Loading campus drives dataset...", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
-                    }
+                    com.example.placeverify.ui.components.PVSquareLoader(message = "Loading campus drives dataset...")
                 } else if (drives.isEmpty()) {
                     Text("No campus drives found in your dataset.", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
                 } else {

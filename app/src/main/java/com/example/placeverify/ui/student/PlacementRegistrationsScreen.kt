@@ -121,7 +121,7 @@ fun PlacementRegistrationsScreen(staff: Boolean = false) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) com.example.placeverify.ui.components.PVSquareLoader(message = "Loading registrations...")
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         TextButton(enabled = !state.loading, onClick = { model.load(staff, force = true) }) { Text("Refresh") }
 

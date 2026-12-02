@@ -850,6 +850,12 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+
+        if (isLoading) {
+            com.example.placeverify.ui.components.PVSquareLoader(
+                message = if (activeTab == AuthTab.PHONE_OTP) "Verifying phone OTP..." else "Authenticating admin credentials..."
+            )
+        }
     }
 }
 

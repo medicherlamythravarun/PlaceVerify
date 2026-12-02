@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -29,7 +29,14 @@ import com.google.firebase.firestore.AggregateSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-data class DashboardCounts(val approved: String = "Unavailable", val users: String = "Unavailable", val pending: String = "Unavailable", val reports: String = "Unavailable", val loading: Boolean = false, val error: String? = null)
+data class DashboardCounts(
+    val approved: String = "Unavailable",
+    val users: String = "Unavailable",
+    val pending: String = "Unavailable",
+    val reports: String = "Unavailable",
+    val loading: Boolean = false,
+    val error: String? = null
+)
 
 class DashboardViewModel : ViewModel() {
     private val repo = PlaceVerifyRepository()
@@ -38,16 +45,20 @@ class DashboardViewModel : ViewModel() {
     fun load() {
         if (mutable.value.loading) return
         viewModelScope.launch {
-            mutable.value = DashboardCounts(loading=true)
+            mutable.value = DashboardCounts(loading = true)
             try {
-                val college=repo.collegeId(); val db=repo.database()
-                val approved=db.collection("opportunities").whereEqualTo("collegeId",college).whereEqualTo("isVerified",true).count().get(AggregateSource.SERVER).await().count
-                val users=db.collection("users").whereEqualTo("collegeId",college).count().get(AggregateSource.SERVER).await().count
-                val pending=db.collection("verificationRequests").whereEqualTo("collegeId",college).whereEqualTo("status","Pending").count().get(AggregateSource.SERVER).await().count
-                val reports=db.collection("misinformationReports").whereEqualTo("collegeId",college).count().get(AggregateSource.SERVER).await().count
-                mutable.value=DashboardCounts(approved.toString(),users.toString(),pending.toString(),reports.toString())
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { mutable.value=DashboardCounts(error=com.example.placeverify.ui.safeError(e).message) }
+                val college = repo.collegeId()
+                val db = repo.database()
+                val approved = db.collection("opportunities").whereEqualTo("collegeId", college).whereEqualTo("isVerified", true).count().get(AggregateSource.SERVER).await().count
+                val users = db.collection("users").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                val pending = db.collection("verificationRequests").whereEqualTo("collegeId", college).whereEqualTo("status", "Pending").count().get(AggregateSource.SERVER).await().count
+                val reports = db.collection("misinformationReports").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                mutable.value = DashboardCounts(approved.toString(), users.toString(), pending.toString(), reports.toString())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutable.value = DashboardCounts(error = com.example.placeverify.ui.safeError(e).message)
+            }
         }
     }
 }
@@ -71,42 +82,47 @@ fun AdminDashboardScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Stylish Full-Width White Compact Admin Header Card
+        // Professional Executive Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = PureWhite),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Admin Control Hub",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        text = "University Administration",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.3.sp
+                        ),
                         color = DarkCharcoal
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "System verifications, approvals & user management",
+                        text = "Institutional governance, approvals & system analytics",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedSlateGray
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PrimaryAmberYellow
+                    shape = RoundedCornerShape(10.dp),
+                    color = DarkCharcoal
                 ) {
                     Text(
-                        text = "ADMIN",
+                        text = "ADMINISTRATION",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = DarkCharcoal
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryAmberYellow
                     )
                 }
             }
@@ -160,7 +176,9 @@ fun AdminDashboardScreen(
         }
 
         counts.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        TextButton(enabled = !counts.loading, onClick = { model.load() }) { Text("Refresh analytics", color = DarkCharcoal, fontWeight = FontWeight.Bold) }
+        TextButton(enabled = !counts.loading, onClick = { model.load() }) {
+            Text("Refresh analytics", color = DarkCharcoal, fontWeight = FontWeight.Bold)
+        }
 
         // System Health Section
         Text(
@@ -188,8 +206,6 @@ fun AdminDashboardScreen(
         }
     }
 }
-
-
 
 @Composable
 fun SystemStatRow(label: String, status: String) {

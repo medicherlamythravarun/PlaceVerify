@@ -352,18 +352,7 @@ fun OfficerDrivesScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (loadingAiReport) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = DarkCharcoal)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text("Running AI Security Evaluation & MCA Audit...", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = DarkCharcoal)
-                            }
-                        }
+                        com.example.placeverify.ui.components.PVSquareLoader(message = "Running AI Security Evaluation & MCA Audit...")
                     } else {
                         val report = aiReportData
                         val secLevel = report?.get("secLevel")?.toString() ?: "UNVERIFIED"
@@ -582,14 +571,7 @@ fun OfficerDrivesScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (loadingRegistrations) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = DarkCharcoal)
-                        }
+                        com.example.placeverify.ui.components.PVSquareLoader(message = "Syncing registered applicants...")
                     } else if (registeredStudents.isEmpty()) {
                         Box(
                             modifier = Modifier

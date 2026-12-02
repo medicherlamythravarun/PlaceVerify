@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
@@ -16,13 +18,14 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -487,6 +490,161 @@ fun ModernDashboardCard(
 }
 
 @Composable
+fun RecentDrivesPagerCard(
+    opportunities: List<PlacementOpportunity>,
+    onNavigateToDrives: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val recentDrives = remember(opportunities) { opportunities.take(4) }
+
+    if (recentDrives.isEmpty()) {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .border(1.dp, CardBorder, RoundedCornerShape(22.dp)),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No drives yet",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MutedSlateGray
+                )
+            }
+        }
+    } else {
+        val pagerState = rememberPagerState(pageCount = { recentDrives.size })
+
+        // Auto-animate horizontally every 4 seconds
+        LaunchedEffect(recentDrives.size) {
+            if (recentDrives.size > 1) {
+                while (true) {
+                    delay(4000L)
+                    val nextPage = (pagerState.currentPage + 1) % recentDrives.size
+                    pagerState.animateScrollToPage(nextPage)
+                }
+            }
+        }
+
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .border(1.dp, CardBorder, RoundedCornerShape(22.dp))
+                .clickable(onClick = onNavigateToDrives),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = PureWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth()
+                ) { pageIndex ->
+                    val opp = recentDrives[pageIndex]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Left Circular Icon Badge
+                        Surface(
+                            shape = CircleShape,
+                            color = SoftBlueBg,
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Work,
+                                    contentDescription = null,
+                                    tint = DarkCharcoal,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        // Drive Info
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = opp.companyName,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TextCharcoal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${opp.title} · ${opp.ctc}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MutedSlateGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        // Status Tag
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = SoftGreenBg
+                        ) {
+                            Text(
+                                text = "Open",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = SuccessGreen
+                            )
+                        }
+                    }
+                }
+
+                if (recentDrives.size > 1) {
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Pager Page Indicators
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(recentDrives.size) { iteration ->
+                            val isSelected = pagerState.currentPage == iteration
+                            val width by animateDpAsState(
+                                targetValue = if (isSelected) 18.dp else 6.dp,
+                                label = "indicator_width"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(6.dp)
+                                    .width(width)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) DarkCharcoal else Color(0xFFE2E8F0))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PVStatCard(
     label: String,
     value: String,
@@ -740,6 +898,31 @@ fun <T> PVFloatingNavigationBar(
                 }
             }
         }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
+@Composable
+private fun RecentDrivesPagerPreview() {
+    val sampleDrives = remember {
+        listOf(
+            PlacementOpportunity("1", "Amazon", "SDE-1", "18-24 LPA", "15 Oct", "Active"),
+            PlacementOpportunity("2", "Google", "SWE Intern", "1.2L/month", "20 Oct", "Active"),
+            PlacementOpportunity("3", "Microsoft", "Data Engineer", "16 LPA", "22 Oct", "Active"),
+            PlacementOpportunity("4", "Goldman Sachs", "Analyst", "22 LPA", "25 Oct", "Active")
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(OffWhiteBg)
+            .padding(16.dp)
+    ) {
+        RecentDrivesPagerCard(
+            opportunities = sampleDrives,
+            onNavigateToDrives = {}
+        )
     }
 }
 

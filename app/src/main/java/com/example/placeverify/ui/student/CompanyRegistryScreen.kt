@@ -94,7 +94,7 @@ fun CompanyRegistryScreen(admin: Boolean = false) {
         }) { Text("Show search history (up to 20)") }
         historyError?.let { Text(it) }
         history.forEach { (term, mode) -> TextButton(onClick = { query = term; identifierMode = mode == "identifier"; model.search(term, mode, "") }) { Text("Re-check: $term") } }
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) com.example.placeverify.ui.components.PVSquareLoader(message = "Searching registry...")
         if (state.message.isNotBlank()) Text(state.message)
         state.records.forEach { record ->
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

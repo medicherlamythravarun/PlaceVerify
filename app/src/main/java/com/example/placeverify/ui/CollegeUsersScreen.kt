@@ -542,7 +542,8 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
             }
         }
 
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) com.example.placeverify.ui.components.PVSquareLoader(message = "Loading user accounts...")
+        if (isAddingUser) com.example.placeverify.ui.components.PVSquareLoader(message = "Adding user profile...")
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         Row(
