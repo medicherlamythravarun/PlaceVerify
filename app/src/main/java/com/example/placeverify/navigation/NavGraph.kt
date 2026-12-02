@@ -14,10 +14,12 @@ import com.example.placeverify.data.PlacementOpportunity
 import com.example.placeverify.data.UserRole
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.admin.AdminMainScreen
+import com.example.placeverify.ui.admin.UniversityStudentsScreen
 import com.example.placeverify.ui.auth.LoginScreen
 import com.example.placeverify.ui.auth.RegisterScreen
 import com.example.placeverify.ui.auth.RoleSelectionScreen
 import com.example.placeverify.ui.auth.SplashScreen
+import com.example.placeverify.ui.officer.DriveApplicantManagementScreen
 import com.example.placeverify.ui.officer.OfficerMainScreen
 import com.example.placeverify.ui.profile.UserProfileScreen
 import com.example.placeverify.ui.student.OpportunityDetailScreen
@@ -189,6 +191,9 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
                     onNavigateToProfile = {
                         navController.navigate("user_profile")
                     },
+                    onNavigateToUniversityStudents = {
+                        navController.navigate("university_students")
+                    },
                     onLogout = {
                         navController.navigate("login") { popUpTo(0) { inclusive = true } }
                     }
@@ -241,6 +246,31 @@ fun PlaceVerifyNavGraph(notificationRoute: String? = null, onNotificationRouteCo
                 onSubmitSuccess = {
                     navController.popBackStack()
                 }
+            )
+        }
+
+        composable("university_students") {
+            UniversityStudentsScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = "drive_applicants/{driveId}/{driveTitle}/{companyName}",
+            arguments = listOf(
+                navArgument("driveId") { type = NavType.StringType },
+                navArgument("driveTitle") { type = NavType.StringType },
+                navArgument("companyName") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val driveId = backStackEntry.arguments?.getString("driveId") ?: ""
+            val driveTitle = backStackEntry.arguments?.getString("driveTitle") ?: ""
+            val companyName = backStackEntry.arguments?.getString("companyName") ?: ""
+            DriveApplicantManagementScreen(
+                driveId = driveId,
+                driveTitle = driveTitle,
+                companyName = companyName,
+                onBack = { navController.popBackStack() }
             )
         }
     }

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.placeverify.data.repository.PlaceVerifyRepository
 import com.example.placeverify.ui.*
+import com.example.placeverify.ui.admin.UniversityStudentsScreen
 import com.example.placeverify.ui.components.DrawerMenuItem
 import com.example.placeverify.ui.components.NavigationTabItem
 import com.example.placeverify.ui.components.PVFloatingNavigationBar
@@ -232,7 +233,7 @@ fun OfficerMainScreen(
                     is OfficerTab.Drives -> LoadContent(opportunities, { model.opportunities(student = false, force = true) }) { OfficerDrivesScreen(it, onNavigateToProfile, onEdit = { id -> editingDraftId = id; selectedTab = OfficerTab.Post }, onRefresh = { model.opportunities(student = false, force = true) }, onNavigateToPostDrive = { editingDraftId = null; selectedTab = OfficerTab.Post }) }
                     is OfficerTab.Post -> key(editingDraftId) { CreateAnnouncementScreen(draftId = editingDraftId, onPostSuccess = { editingDraftId = null; model.opportunities(student = false, force = true); selectedTab = OfficerTab.Drives }) }
                     is OfficerTab.Reports -> LoadContent(reports, { model.reports(force = true) }) { OfficerReportsScreen(it) }
-                    is OfficerTab.Eligibility -> StudentEligibilityScreen()
+                    is OfficerTab.Eligibility -> UniversityStudentsScreen(onBack = { selectedTab = OfficerTab.Dashboard })
                     is OfficerTab.Menu -> Unit
                 }
             }

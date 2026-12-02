@@ -352,47 +352,217 @@ class PlaceVerifyRepository {
     suspend fun resolvePhoneUserRole(uid: String, phoneNumber: String): String = withContext(Dispatchers.IO) {
         val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
 
-        if (uid.isNotBlank()) {
-            val userDoc = firestore.collection("users").document(uid).get(Source.DEFAULT).await()
-            if (userDoc.exists()) {
-                val docRole = userDoc.getString("role") ?: "STUDENT"
-                val profile = userDoc.toObject(UserProfile::class.java)?.copy(uid = uid, role = docRole)
+        // 1. First check if user is an Officer or Admin in 'users' collection
+        val userQuery = firestore.collection("users").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
+        if (!userQuery.isEmpty) {
+            val doc = userQuery.documents.first()
+            val docRole = doc.getString("role") ?: "STUDENT"
+            if (docRole != "STUDENT") {
+                val profile = doc.toObject(UserProfile::class.java)?.copy(uid = doc.id, role = docRole)
                 cachedProfile = profile
                 cachedCollegeId = profile?.collegeId
                 return@withContext docRole
             }
         }
 
-        val query = firestore.collection("users").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-        if (!query.isEmpty) {
-            val doc = query.documents.first()
-            val docRole = doc.getString("role") ?: "STUDENT"
-            if (uid.isNotBlank()) {
-                firestore.collection("users").document(doc.id).update(
-                    mapOf("uid" to uid, "id" to uid)
-                ).await()
-            }
-            val profile = doc.toObject(UserProfile::class.java)?.copy(uid = doc.id, role = docRole)
-            cachedProfile = profile
-            cachedCollegeId = profile?.collegeId
-            return@withContext docRole
+        // 2. Check strict University Student Database ('students' collection)
+        val studentQuery = firestore.collection("students").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
+        if (studentQuery.isEmpty) {
+            throw IllegalStateException("Your mobile number ($formattedPhone) is not registered in the University Student Database. Please contact your Placement Officer or Administrator.")
         }
 
-        val effectiveUid = uid.ifBlank { "user_${System.currentTimeMillis()}" }
-        val defaultProfile = hashMapOf<String, Any>(
+        val studentDoc = studentQuery.documents.first()
+        val isPlacementRegistered = studentDoc.getBoolean("isPlacementRegistered") ?: false
+        val studentName = studentDoc.getString("name").orEmpty()
+
+        if (!isPlacementRegistered) {
+            throw IllegalStateException("Student $studentName ($formattedPhone) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin to enable placement access.")
+        }
+
+        // 3. Student is activated for placement! Sync to 'users' collection and allow sign-in
+        val effectiveUid = uid.ifBlank { studentDoc.id }
+        val studentProfile = hashMapOf<String, Any?>(
             "uid" to effectiveUid,
             "id" to effectiveUid,
-            "name" to "User (${formattedPhone.takeLast(4)})",
+            "name" to studentName,
+            "email" to studentDoc.getString("email").orEmpty(),
             "phoneNumber" to formattedPhone,
+            "registrationNumber" to studentDoc.getString("registrationNumber").orEmpty(),
+            "branch" to studentDoc.getString("branch").orEmpty(),
+            "cgpa" to (studentDoc.getDouble("cgpa") ?: 0.0),
+            "activeBacklogs" to (studentDoc.getLong("activeBacklogs")?.toInt() ?: 0),
+            "graduationYear" to (studentDoc.getLong("graduationYear")?.toInt() ?: 2025),
             "role" to "STUDENT",
-            "collegeId" to "univ_main",
-            "status" to "ACTIVE",
-            "createdAt" to System.currentTimeMillis()
+            "collegeId" to (studentDoc.getString("collegeId") ?: "univ_main"),
+            "status" to "ACTIVE"
         )
-        firestore.collection("users").document(effectiveUid).set(defaultProfile).await()
-        cachedProfile = UserProfile(uid = effectiveUid, phoneNumber = formattedPhone, role = "STUDENT", collegeId = "univ_main")
-        cachedCollegeId = "univ_main"
+        firestore.collection("users").document(effectiveUid).set(studentProfile, com.google.firebase.firestore.SetOptions.merge()).await()
+
+        val profile = UserProfile(
+            uid = effectiveUid,
+            name = studentName,
+            email = studentDoc.getString("email").orEmpty(),
+            phoneNumber = formattedPhone,
+            registrationNumber = studentDoc.getString("registrationNumber").orEmpty(),
+            branch = studentDoc.getString("branch").orEmpty(),
+            cgpa = studentDoc.getDouble("cgpa") ?: 0.0,
+            activeBacklogs = studentDoc.getLong("activeBacklogs")?.toInt() ?: 0,
+            graduationYear = studentDoc.getLong("graduationYear")?.toInt() ?: 2025,
+            role = "STUDENT",
+            collegeId = studentDoc.getString("collegeId") ?: "univ_main"
+        )
+        cachedProfile = profile
+        cachedCollegeId = profile.collegeId
         return@withContext "STUDENT"
+    }
+
+    // =========================================================================
+    // UNIVERSITY STUDENT DATABASE APIs (Strict Two-Tier Management)
+    // =========================================================================
+
+    suspend fun getUniversityStudents(): List<com.example.placeverify.data.UniversityStudent> = withContext(Dispatchers.IO) {
+        val colId = collegeId()
+        try {
+            val snapshot = firestore.collection("students")
+                .whereEqualTo("collegeId", colId)
+                .get(Source.DEFAULT).await()
+            snapshot.documents.mapNotNull { doc ->
+                val student = doc.toObject(com.example.placeverify.data.UniversityStudent::class.java)
+                student?.copy(id = doc.id)
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun addUniversityStudent(student: com.example.placeverify.data.UniversityStudent): Result<String> = withContext(Dispatchers.IO) {
+        val colId = collegeId()
+        val formattedPhone = if (student.phoneNumber.trim().startsWith("+")) student.phoneNumber.trim() else "+91${student.phoneNumber.trim()}"
+        val user = auth.currentUser
+
+        try {
+            val docRef = firestore.collection("students").document()
+            val studentData = hashMapOf<String, Any?>(
+                "id" to docRef.id,
+                "registrationNumber" to student.registrationNumber.trim(),
+                "name" to student.name.trim(),
+                "email" to student.email.trim(),
+                "phoneNumber" to formattedPhone,
+                "branch" to student.branch.trim(),
+                "cgpa" to student.cgpa,
+                "graduationYear" to student.graduationYear,
+                "activeBacklogs" to student.activeBacklogs,
+                "collegeId" to colId,
+                "isPlacementRegistered" to false,
+                "addedBy" to (user?.uid ?: ""),
+                "addedAt" to java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+            )
+            docRef.set(studentData).await()
+            Result.success("Student ${student.name} added to University Database.")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePlacementRegistration(studentId: String, isRegistered: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val docRef = firestore.collection("students").document(studentId)
+            docRef.update("isPlacementRegistered", isRegistered).await()
+
+            // Fetch updated student doc to sync with users collection
+            val studentDoc = docRef.get(Source.DEFAULT).await()
+            val phone = studentDoc.getString("phoneNumber").orEmpty()
+            if (phone.isNotBlank()) {
+                val userQuery = firestore.collection("users").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
+                if (!userQuery.isEmpty) {
+                    val userDocId = userQuery.documents.first().id
+                    firestore.collection("users").document(userDocId).update("isPlacementRegistered", isRegistered).await()
+                }
+            }
+            Result.success(isRegistered)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteUniversityStudent(studentId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            firestore.collection("students").document(studentId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // =========================================================================
+    // DRIVE APPLICANTS MANAGEMENT APIs
+    // =========================================================================
+
+    suspend fun getDriveApplicants(driveId: String): List<UserProfile> = withContext(Dispatchers.IO) {
+        try {
+            val snapshot = firestore.collection("placementRegistrations")
+                .whereEqualTo("driveId", driveId)
+                .get(Source.DEFAULT).await()
+
+            snapshot.documents.mapNotNull { doc ->
+                val name = doc.getString("studentName") ?: doc.getString("userName") ?: "Student"
+                val email = doc.getString("studentEmail") ?: ""
+                val phone = doc.getString("studentPhone") ?: ""
+                val regNo = doc.getString("registrationNumber") ?: ""
+                val branch = doc.getString("branch") ?: ""
+                val uid = doc.getString("userId") ?: doc.id
+                UserProfile(
+                    uid = uid,
+                    name = name,
+                    email = email,
+                    phoneNumber = phone,
+                    registrationNumber = regNo,
+                    branch = branch,
+                    role = "STUDENT"
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun addStudentToDrive(driveId: String, student: com.example.placeverify.data.UniversityStudent): Result<String> = withContext(Dispatchers.IO) {
+        if (!student.isPlacementRegistered) {
+            return@withContext Result.failure(IllegalStateException("Student must be activated for placement registration first."))
+        }
+        try {
+            val docId = "${student.id}_${driveId}"
+            val regRef = firestore.collection("placementRegistrations").document(docId)
+            val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val data = hashMapOf<String, Any?>(
+                "id" to docId,
+                "driveId" to driveId,
+                "userId" to student.id,
+                "studentName" to student.name,
+                "studentEmail" to student.email,
+                "studentPhone" to student.phoneNumber,
+                "registrationNumber" to student.registrationNumber,
+                "branch" to student.branch,
+                "cgpa" to student.cgpa,
+                "collegeId" to student.collegeId,
+                "appliedDate" to dateStr,
+                "status" to "REGISTERED"
+            )
+            regRef.set(data).await()
+            Result.success("Student ${student.name} added to placement drive.")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeStudentFromDrive(driveId: String, studentId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val docId = "${studentId}_${driveId}"
+            firestore.collection("placementRegistrations").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     // Student Drive Registration with Fallback

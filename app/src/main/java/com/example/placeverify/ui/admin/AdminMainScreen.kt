@@ -51,6 +51,7 @@ sealed class AdminTab(val route: String, val title: String, val icon: ImageVecto
 @Composable
 fun AdminMainScreen(
     onNavigateToProfile: () -> Unit,
+    onNavigateToUniversityStudents: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
     var selectedTab by remember { mutableStateOf<AdminTab>(AdminTab.Dashboard) }
@@ -216,11 +217,11 @@ fun AdminMainScreen(
                     is AdminTab.Dashboard -> AdminDashboardScreen(
                         onProfileClick = onNavigateToProfile,
                         onNavigateToVerifications = { selectedTab = AdminTab.Verifications },
-                        onNavigateToUsers = { selectedTab = AdminTab.Users },
+                        onNavigateToUsers = onNavigateToUniversityStudents,
                         onNavigateToMisinformation = { selectedTab = AdminTab.Misinformation }
                     )
                     is AdminTab.Verifications -> LoadContent(verificationRequests, { model.requests(force = true) }) { AdminVerificationScreen(it) { model.requests(force = true) } }
-                    is AdminTab.Users -> AdminUserManagementScreen()
+                    is AdminTab.Users -> UniversityStudentsScreen(onBack = { selectedTab = AdminTab.Dashboard })
                     is AdminTab.Misinformation -> LoadContent(reports, { model.reports(force = true) }) { AdminMisinformationScreen(it) }
                     is AdminTab.Menu -> Unit
                 }

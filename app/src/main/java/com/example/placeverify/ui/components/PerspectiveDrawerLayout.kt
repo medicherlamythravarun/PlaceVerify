@@ -58,8 +58,9 @@ fun PerspectiveDrawerLayout(
         label = "drawerProgress"
     )
 
-    val scale = 1f - (progress * 0.18f)
-    val translationX = (progress * 260.dp.value).dp
+    val drawerWidth = 290.dp
+    val scale = 1f - (progress * 0.15f)
+    val translationX = (progress * drawerWidth.value).dp
     val roundedCorners = (progress.coerceAtLeast(0f) * 28.dp.value).dp
 
     Box(
@@ -71,18 +72,18 @@ fun PerspectiveDrawerLayout(
         WavyMenuBackground(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(260.dp)
+                .width(drawerWidth)
         )
 
         // Dark Charcoal Navigation Drawer Menu Content
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(260.dp)
+                .width(drawerWidth)
                 .clipToBounds()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 22.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Top
         ) {
             // Drawer Top Header: Yellow PV Badge Far Left & Close Button Far Right
@@ -231,6 +232,7 @@ fun PerspectiveDrawerLayout(
                     this.scaleX = scale
                     this.scaleY = scale
                     this.translationX = translationX.toPx()
+                    this.transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                 }
                 .border(
                     width = if (isOpen) 1.dp else 0.dp,

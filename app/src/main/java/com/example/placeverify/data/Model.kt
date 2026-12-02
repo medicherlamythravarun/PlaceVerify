@@ -21,6 +21,22 @@ data class UserProfile(
     val collegeId: String = "univ_main",
 )
 
+data class UniversityStudent(
+    val id: String = "",
+    val registrationNumber: String = "",
+    val name: String = "",
+    val email: String = "",
+    val phoneNumber: String = "",
+    val branch: String = "",
+    val cgpa: Double = 0.0,
+    val graduationYear: Int = 2025,
+    val activeBacklogs: Int = 0,
+    val collegeId: String = "univ_main",
+    val isPlacementRegistered: Boolean = false,
+    val addedBy: String = "",
+    val addedAt: String = ""
+)
+
 data class DriveCriteria(val branches: List<String> = emptyList(), val minimumCgpa: Double? = null, val graduationYear: Int? = null, val maxBacklogs: Int? = null)
 
 data class PlacementOpportunity(
