@@ -50,7 +50,10 @@ class DashboardViewModel : ViewModel() {
                 val college = repo.collegeId()
                 val db = repo.database()
                 val approved = db.collection("opportunities").whereEqualTo("collegeId", college).whereEqualTo("isVerified", true).count().get(AggregateSource.SERVER).await().count
-                val users = db.collection("users").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                val adminCount = db.collection("admins").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                val officerCount = db.collection("PlacementOfficers").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                val studentCount = db.collection("students").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
+                val users = adminCount + officerCount + studentCount
                 val pending = db.collection("verificationRequests").whereEqualTo("collegeId", college).whereEqualTo("status", "Pending").count().get(AggregateSource.SERVER).await().count
                 val reports = db.collection("misinformationReports").whereEqualTo("collegeId", college).count().get(AggregateSource.SERVER).await().count
                 mutable.value = DashboardCounts(approved.toString(), users.toString(), pending.toString(), reports.toString())

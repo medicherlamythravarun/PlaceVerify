@@ -209,6 +209,10 @@ fun RegisterScreen(
 
             Button(
                 onClick = {
+                    if (role == UserRole.SUPER_ADMIN) {
+                        errorMessage = "Administrator accounts cannot be self-registered. Administrators are created manually in Firebase Authentication Console."
+                        return@Button
+                    }
                     if (name.isBlank() || email.isBlank() || password.isBlank()) {
                         errorMessage = "Name, Email, and Password are required."
                         return@Button
@@ -216,24 +220,15 @@ fun RegisterScreen(
                     isLoading = true
                     errorMessage = null
                     coroutineScope.launch {
-                        val res = if (role == UserRole.SUPER_ADMIN) {
-                            repository.registerAdminUser(
-                                name = name.trim(),
-                                email = email.trim(),
-                                pass = password,
-                                institution = college.trim()
-                            )
-                        } else {
-                            repository.registerUser(
-                                name = name.trim(),
-                                email = email.trim(),
-                                pass = password,
-                                role = "STUDENT",
-                                institution = college.trim(),
-                                registrationNumber = registrationNumber.trim(),
-                                branch = branch.trim()
-                            )
-                        }
+                        val res = repository.registerUser(
+                            name = name.trim(),
+                            email = email.trim(),
+                            pass = password,
+                            role = "STUDENT",
+                            institution = college.trim(),
+                            registrationNumber = registrationNumber.trim(),
+                            branch = branch.trim()
+                        )
                         isLoading = false
                         res.fold(
                             onSuccess = {

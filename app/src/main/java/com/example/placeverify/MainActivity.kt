@@ -2,9 +2,16 @@ package com.example.placeverify
 
 import android.os.Bundle
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,6 +37,11 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var notificationRoute by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wasConnected: Boolean = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseEnvironment.configure()
@@ -39,6 +51,8 @@ class MainActivity : ComponentActivity() {
         if ((Build.VERSION.SDK_INT >= 33) && (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED))
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         FirebaseAuth.getInstance().addAuthStateListener(authListener)
+
+        registerNetworkMonitor()
 
         // Force dark status bar icons (time, wifi, battery) for light canvas backgrounds
         enableEdgeToEdge(
@@ -63,13 +77,55 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun registerNetworkMonitor() {
+        try {
+            connectivityManager = getSystemService(ConnectivityManager::class.java)
+            val networkRequest = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+
+            networkCallback = object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    wasConnected = false
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(
+                            applicationContext,
+                            "Internet connection lost. Please check your network.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+
+                override fun onAvailable(network: Network) {
+                    if (!wasConnected) {
+                        wasConnected = true
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(
+                                applicationContext,
+                                "Internet connection restored.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
+
+            connectivityManager?.registerNetworkCallback(networkRequest, networkCallback!!)
+        } catch (_: Exception) {}
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationRoute = intent.getStringExtra("notificationRoute") ?: intent.getStringExtra("route")
     }
+
     override fun onDestroy() {
         FirebaseAuth.getInstance().removeAuthStateListener(authListener)
+        try {
+            networkCallback?.let { connectivityManager?.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {}
         super.onDestroy()
     }
 }

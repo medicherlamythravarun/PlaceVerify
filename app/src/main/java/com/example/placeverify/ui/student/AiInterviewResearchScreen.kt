@@ -67,7 +67,7 @@ fun AiInterviewResearchScreen(repository: PlaceVerifyRepository, initial: Placem
     val uri = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val uid = FirebaseAuth.getInstance().currentUser?.uid
-    val reports = remember(uid) { uid?.let { repository.database().collection("users").document(it).collection("interviewReports") } }
+    val reports = remember(uid) { uid?.let { repository.database().collection("students").document(it).collection("interviewReports") } }
 
     fun loadHistory() {
         scope.launch {

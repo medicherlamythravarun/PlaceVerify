@@ -75,10 +75,35 @@ class CollegeUsersViewModel : ViewModel() {
             try {
                 val currentProfile = repo.getCurrentUserProfile()
                 val isSuperAdmin = admin || currentProfile?.role == "SUPER_ADMIN"
+                val db = repo.database()
 
-                val docs = repo.database().collection("users").get(Source.DEFAULT).await()
+                val adminDocs = if (isSuperAdmin) db.collection("admins").get(Source.DEFAULT).await().documents else emptyList()
+                val officerDocs = if (isSuperAdmin) db.collection("PlacementOfficers").get(Source.DEFAULT).await().documents else emptyList()
+                val studentDocs = db.collection("students").get(Source.DEFAULT).await().documents
 
-                val users = docs.documents.map { d ->
+                val adminUsers = adminDocs.map { d ->
+                    CollegeUser(
+                        id = d.id,
+                        name = d.getString("name").orEmpty(),
+                        email = d.getString("email").orEmpty(),
+                        phoneNumber = d.getString("phoneNumber").orEmpty(),
+                        status = d.getString("status") ?: "ACTIVE",
+                        role = "SUPER_ADMIN"
+                    )
+                }
+
+                val officerUsers = officerDocs.map { d ->
+                    CollegeUser(
+                        id = d.id,
+                        name = d.getString("name").orEmpty(),
+                        email = d.getString("email").orEmpty(),
+                        phoneNumber = d.getString("phoneNumber").orEmpty(),
+                        status = d.getString("status") ?: "ACTIVE",
+                        role = "PLACEMENT_OFFICER"
+                    )
+                }
+
+                val studentUsers = studentDocs.map { d ->
                     CollegeUser(
                         id = d.id,
                         name = d.getString("name").orEmpty(),
@@ -90,16 +115,13 @@ class CollegeUsersViewModel : ViewModel() {
                         year = d.get("graduationYear")?.toString().orEmpty(),
                         backlogs = d.get("activeBacklogs")?.toString().orEmpty(),
                         status = d.getString("status") ?: "ACTIVE",
-                        role = d.getString("role") ?: "STUDENT"
+                        role = "STUDENT"
                     )
-                }.filter { user ->
-                    // Role Isolation: Placement Officers CANNOT see other Officers or Admins!
-                    val allowedByRolePrivacy = if (isSuperAdmin) {
-                        true
-                    } else {
-                        user.role.equals("STUDENT", ignoreCase = true)
-                    }
+                }
 
+                val allUsers = adminUsers + officerUsers + studentUsers
+
+                val users = allUsers.filter { user ->
                     val matchesSearch = search.isBlank() ||
                         user.name.contains(search, ignoreCase = true) ||
                         user.email.contains(search, ignoreCase = true) ||
@@ -108,7 +130,7 @@ class CollegeUsersViewModel : ViewModel() {
 
                     val matchesRole = role == "ALL" || user.role.equals(role, ignoreCase = true)
 
-                    allowedByRolePrivacy && matchesSearch && matchesRole
+                    matchesSearch && matchesRole
                 }.sortedBy { it.name.lowercase() }
 
                 mutable.value = CollegeUsersState(users = users)
@@ -120,12 +142,17 @@ class CollegeUsersViewModel : ViewModel() {
         }
     }
 
-    fun setStatus(uid: String, status: String, reason: String) {
+    fun setStatus(uid: String, role: String, status: String, reason: String) {
         if (mutable.value.loading) return
         viewModelScope.launch {
             mutable.value = mutable.value.copy(loading = true, error = null)
             try {
-                repo.database().collection("users").document(uid).update(mapOf("status" to status, "statusReason" to reason)).await()
+                val collectionName = when (role.uppercase()) {
+                    "SUPER_ADMIN", "ADMIN" -> "admins"
+                    "PLACEMENT_OFFICER", "OFFICER" -> "PlacementOfficers"
+                    else -> "students"
+                }
+                repo.database().collection(collectionName).document(uid).update(mapOf("status" to status, "statusReason" to reason)).await()
                 mutable.value = mutable.value.copy(loading = false)
                 load(true)
             } catch (e: CancellationException) {
@@ -424,7 +451,7 @@ fun CollegeUsersScreen(admin: Boolean = false, canAddUser: Boolean = true) {
                 Button(
                     enabled = reason.isNotBlank() && !state.loading,
                     onClick = {
-                        model.setStatus(user.id, if (user.status == "SUSPENDED") "ACTIVE" else "SUSPENDED", reason)
+                        model.setStatus(user.id, user.role, if (user.status == "SUSPENDED") "ACTIVE" else "SUSPENDED", reason)
                         selected = null
                         reason = ""
                     },

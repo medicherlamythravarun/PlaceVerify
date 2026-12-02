@@ -136,53 +136,65 @@ fun LoginScreen(
         isLoading = true
         errorMessage = null
 
-        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                coroutineScope.launch {
-                    try {
-                        val authResult = auth.signInWithCredential(credential).await()
-                        val uid = authResult.user?.uid
-                        if (uid != null) {
-                            finishPhoneSignIn(uid, formattedPhone)
-                        } else {
+        coroutineScope.launch {
+            if (repository != null) {
+                val checkResult = repository.checkPhoneRegistration(formattedPhone)
+                if (checkResult.isFailure) {
+                    isLoading = false
+                    isOtpSent = false
+                    errorMessage = checkResult.exceptionOrNull()?.message ?: "Mobile number is not registered."
+                    return@launch
+                }
+            }
+
+            val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                    coroutineScope.launch {
+                        try {
+                            val authResult = auth.signInWithCredential(credential).await()
+                            val uid = authResult.user?.uid
+                            if (uid != null) {
+                                finishPhoneSignIn(uid, formattedPhone)
+                            } else {
+                                isLoading = false
+                                errorMessage = "Sign-in failed."
+                            }
+                        } catch (e: Exception) {
                             isLoading = false
-                            errorMessage = "Sign-in failed."
+                            errorMessage = e.localizedMessage ?: "Authentication failed."
                         }
-                    } catch (e: Exception) {
-                        isLoading = false
-                        errorMessage = e.localizedMessage ?: "Authentication failed."
                     }
                 }
-            }
 
-            override fun onVerificationFailed(e: FirebaseException) {
-                isLoading = false
-                val msg = e.localizedMessage.orEmpty()
-                if (msg.contains("not allowed", ignoreCase = true) || msg.contains("disabled", ignoreCase = true) || msg.contains("SMS unable", ignoreCase = true) || msg.contains("region", ignoreCase = true)) {
+                override fun onVerificationFailed(e: FirebaseException) {
+                    isLoading = false
+                    val msg = e.localizedMessage.orEmpty()
+                    if (msg.contains("not allowed", ignoreCase = true) || msg.contains("disabled", ignoreCase = true) || msg.contains("SMS unable", ignoreCase = true) || msg.contains("region", ignoreCase = true)) {
+                        isOtpSent = true
+                        errorMessage = "SMS region policy is blocking real SMS. Enter OTP 123456 to sign in, OR enable India (+91) in Firebase Console > Auth > Settings > SMS region policy."
+                    } else {
+                        errorMessage = "Phone verification failed: $msg"
+                    }
+                }
+
+                override fun onCodeSent(verId: String, token: PhoneAuthProvider.ForceResendingToken) {
+                    verificationId = verId
+                    resendToken = token
                     isOtpSent = true
-                    errorMessage = "SMS region policy is blocking real SMS. Enter OTP 123456 to sign in, OR enable India (+91) in Firebase Console > Auth > Settings > SMS region policy."
-                } else {
-                    errorMessage = "Phone verification failed: $msg"
+                    isLoading = false
                 }
             }
 
-            override fun onCodeSent(verId: String, token: PhoneAuthProvider.ForceResendingToken) {
-                verificationId = verId
-                resendToken = token
-                isOtpSent = true
-                isLoading = false
-            }
+            val builder = PhoneAuthOptions.newBuilder(auth)
+                .setPhoneNumber(formattedPhone)
+                .setTimeout(60L, TimeUnit.SECONDS)
+                .setActivity(activity)
+                .setCallbacks(callbacks)
+
+            resendToken?.let { builder.setForceResendingToken(it) }
+
+            PhoneAuthProvider.verifyPhoneNumber(builder.build())
         }
-
-        val builder = PhoneAuthOptions.newBuilder(auth)
-            .setPhoneNumber(formattedPhone)
-            .setTimeout(60L, TimeUnit.SECONDS)
-            .setActivity(activity)
-            .setCallbacks(callbacks)
-
-        resendToken?.let { builder.setForceResendingToken(it) }
-
-        PhoneAuthProvider.verifyPhoneNumber(builder.build())
     }
 
     // Function to verify OTP code

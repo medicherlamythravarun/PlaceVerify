@@ -204,7 +204,7 @@ fun OfficerDrivesScreen(
                 var branch = doc.getString("branch").orEmpty()
 
                 if (userId.isNotBlank() && name.isBlank()) {
-                    val userDoc = repository.database().collection("users").document(userId).get().await()
+                    val userDoc = repository.database().collection("students").document(userId).get().await()
                     if (userDoc.exists()) {
                         name = userDoc.getString("name").orEmpty()
                         email = userDoc.getString("email").orEmpty()

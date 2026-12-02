@@ -67,7 +67,7 @@ fun DriveApplicantManagementScreen(
     }
 
     if (showAddDialog) {
-        AddDriveApplicantDialog(
+        AddDriveApplicantModalBottomSheet(
             driveTitle = driveTitle,
             companyName = companyName,
             availableStudents = placementStudents.filter { student -> applicants.none { it.uid == student.id || it.registrationNumber == student.registrationNumber } },
@@ -122,10 +122,9 @@ fun DriveApplicantManagementScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
                 containerColor = DarkCharcoal,
-                contentColor = PrimaryAmberYellow,
                 shape = RoundedCornerShape(16.dp),
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Add Applicant", fontWeight = FontWeight.Bold) }
+                icon = { Icon(Icons.Default.Add, contentDescription = null, tint = PrimaryAmberYellow) },
+                text = { Text("Add Applicant", color = PrimaryAmberYellow, fontWeight = FontWeight.Bold) }
             )
         }
     ) { innerPadding ->
@@ -250,8 +249,9 @@ fun DriveApplicantManagementScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddDriveApplicantDialog(
+private fun AddDriveApplicantModalBottomSheet(
     driveTitle: String,
     companyName: String,
     availableStudents: List<UniversityStudent>,
@@ -269,87 +269,115 @@ private fun AddDriveApplicantDialog(
         }
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text("Add Placement Registered Student", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Select from Placement-Activated students to add to $companyName ($driveTitle):",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedSlateGray
-                )
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = PureWhite,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DarkCharcoal) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.75f)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Add Drive Applicant",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = DarkCharcoal
+            )
 
-                OutlinedTextField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
-                    placeholder = { Text("Filter placement students...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Text(
+                text = "Select from Placement-Activated students to add to $companyName ($driveTitle):",
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedSlateGray
+            )
 
-                if (filteredAvailable.isEmpty()) {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text("Filter placement students...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = PureWhite,
+                    unfocusedContainerColor = PureWhite,
+                    focusedBorderColor = DarkCharcoal,
+                    unfocusedBorderColor = CardBorder,
+                    focusedLabelColor = DarkCharcoal
+                )
+            )
+
+            if (filteredAvailable.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text("No eligible placement students available to add.", style = MaterialTheme.typography.bodySmall, color = MutedSlateGray)
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(filteredAvailable, key = { it.id }) { student ->
-                            val isSelected = selectedStudent?.id == student.id
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) DarkCharcoal else PureWhite,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedStudent = student }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredAvailable, key = { it.id }) { student ->
+                        val isSelected = selectedStudent?.id == student.id
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) DarkCharcoal else PureWhite,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedStudent = student }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = student.name,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (isSelected) PureWhite else TextCharcoal
-                                        )
-                                        Text(
-                                            text = "Roll: ${student.registrationNumber} · ${student.branch}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (isSelected) PrimaryAmberYellow else MutedSlateGray
-                                        )
-                                    }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = student.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isSelected) PureWhite else TextCharcoal
+                                    )
+                                    Text(
+                                        text = "Roll: ${student.registrationNumber} · ${student.branch}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isSelected) PrimaryAmberYellow else MutedSlateGray
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Button(
                 onClick = {
                     selectedStudent?.let { onAddStudent(it) }
                 },
                 enabled = selectedStudent != null,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DarkCharcoal,
+                    contentColor = PureWhite
+                )
             ) {
-                Text("Add to Drive", color = PureWhite, fontWeight = FontWeight.Bold)
+                Text("Add Student to Drive", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = PureWhite)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = DarkCharcoal)
-            }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
-    )
+    }
 }

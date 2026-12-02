@@ -65,39 +65,45 @@ class PlaceVerifyRepository {
 
     suspend fun sessionClaims(): Pair<String, String?> = withContext(Dispatchers.IO) {
         val user = auth.currentUser ?: return@withContext "STUDENT" to null
-        val claims = try { user.getIdToken(false).await().claims } catch (_: Exception) { emptyMap() }
-        val claimRole = claims["role"]?.toString()
-        val claimCollege = (claims["collegeId"] as? String)?.takeIf { it.isNotBlank() }
 
-        if (claimRole != null && claimCollege != null) {
-            return@withContext roleFromClaims(claimRole) to claimCollege
+        // 1. Check 'admins' collection for Email users
+        if (!user.email.isNullOrBlank()) {
+            val adminDoc = try {
+                firestore.collection("admins").document(user.uid).get(Source.DEFAULT).await()
+            } catch (_: Exception) { null }
+            val college = adminDoc?.getString("collegeId") ?: "univ_main"
+            return@withContext "SUPER_ADMIN" to college
         }
 
-        return@withContext try {
-            val doc = firestore.collection("users").document(user.uid).get(Source.DEFAULT).await()
-            if (doc.exists()) {
-                val docRole = doc.getString("role") ?: "STUDENT"
-                val docCollege = doc.getString("collegeId") ?: "univ_main"
-                docRole to docCollege
-            } else {
-                val phone = user.phoneNumber.orEmpty()
+        // 2. Check 'PlacementOfficers' collection
+        val phone = user.phoneNumber.orEmpty()
+        val officerDoc = try {
+            val byUid = firestore.collection("PlacementOfficers").document(user.uid).get(Source.DEFAULT).await()
+            if (byUid.exists()) byUid else {
                 if (phone.isNotBlank()) {
-                    val query = firestore.collection("users").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                    if (!query.isEmpty) {
-                        val foundDoc = query.documents.first()
-                        val docRole = foundDoc.getString("role") ?: "STUDENT"
-                        val docCollege = foundDoc.getString("collegeId") ?: "univ_main"
-                        docRole to docCollege
-                    } else {
-                        "STUDENT" to "univ_main"
-                    }
-                } else {
-                    "STUDENT" to "univ_main"
-                }
+                    val q = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
+                    q.documents.firstOrNull()
+                } else null
             }
-        } catch (_: Exception) {
-            "STUDENT" to "univ_main"
+        } catch (_: Exception) { null }
+
+        if (officerDoc != null && officerDoc.exists()) {
+            return@withContext "PLACEMENT_OFFICER" to (officerDoc.getString("collegeId") ?: "univ_main")
         }
+
+        // 3. Check 'students' collection
+        val studentDoc = try {
+            val byUid = firestore.collection("students").document(user.uid).get(Source.DEFAULT).await()
+            if (byUid.exists()) byUid else {
+                if (phone.isNotBlank()) {
+                    val q = firestore.collection("students").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
+                    q.documents.firstOrNull()
+                } else null
+            }
+        } catch (_: Exception) { null }
+
+        val studentCollege = studentDoc?.getString("collegeId") ?: "univ_main"
+        return@withContext "STUDENT" to studentCollege
     }
 
     suspend fun getCurrentUserProfile(): UserProfile? = withContext(Dispatchers.IO) {
@@ -105,92 +111,85 @@ class PlaceVerifyRepository {
         cachedProfile?.takeIf { it.uid == user.uid }?.let { return@withContext it }
 
         try {
-            val claimsRole = try {
-                val claim = user.getIdToken(false).await().claims["role"]
-                if (claim != null) roleFromClaims(claim) else null
-            } catch (_: Exception) { null }
-
-            val (sessionRole, sessionCollege) = try { sessionClaims() } catch (_: Exception) { "STUDENT" to "univ_main" }
-
-            val doc = firestore.collection("users").document(user.uid).get(Source.DEFAULT).await()
-            if (doc.exists()) {
-                val rawProfile = doc.toObject(UserProfile::class.java)
-                val docRole = doc.getString("role").orEmpty()
-                val effectiveRole = claimsRole
-                    ?: docRole.takeIf { it.isNotBlank() && it != "STUDENT" }
-                    ?: rawProfile?.role?.takeIf { it.isNotBlank() && it != "STUDENT" }
-                    ?: sessionRole.takeIf { it.isNotBlank() }
-                    ?: docRole.takeIf { it.isNotBlank() }
-                    ?: "STUDENT"
-
-                val docName = doc.getString("name").orEmpty()
-                val resolvedName = rawProfile?.name?.ifBlank { null }
-                    ?: docName.ifBlank { null }
-                    ?: user.displayName?.ifBlank { null }
-                    ?: user.email?.substringBefore("@")?.split(".", "_", "-")?.joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() } }
-                    ?: "Placement Officer"
-
-                val resolvedCollege = sessionCollege ?: rawProfile?.collegeId?.ifBlank { null } ?: doc.getString("collegeId")?.ifBlank { null } ?: "univ_main"
-                val profile = (rawProfile ?: UserProfile()).copy(
+            // Check 'admins' collection
+            val adminDoc = try { firestore.collection("admins").document(user.uid).get(Source.DEFAULT).await() } catch (_: Exception) { null }
+            if (adminDoc != null && adminDoc.exists()) {
+                val profile = UserProfile(
                     uid = user.uid,
-                    name = resolvedName,
-                    role = effectiveRole,
-                    institution = rawProfile?.institution?.ifBlank { null } ?: doc.getString("institution")?.ifBlank { null } ?: "University Campus",
-                    collegeId = resolvedCollege
+                    name = adminDoc.getString("name") ?: user.displayName ?: user.email?.substringBefore("@") ?: "Administrator",
+                    email = user.email.orEmpty(),
+                    role = "SUPER_ADMIN",
+                    collegeId = adminDoc.getString("collegeId") ?: "univ_main"
                 )
                 cachedProfile = profile
-                cachedCollegeId = resolvedCollege
-                profile
-            } else {
-                val phone = user.phoneNumber.orEmpty()
-                var phoneDoc: com.google.firebase.firestore.DocumentSnapshot? = null
-                if (phone.isNotBlank()) {
-                    val query = firestore.collection("users").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                    if (!query.isEmpty) {
-                        phoneDoc = query.documents.first()
-                    }
-                }
-
-                val docRole = phoneDoc?.getString("role").orEmpty()
-                val effectiveRole = claimsRole
-                    ?: docRole.takeIf { it.isNotBlank() }
-                    ?: sessionRole.takeIf { it.isNotBlank() }
-                    ?: "STUDENT"
-
-                val docName = phoneDoc?.getString("name").orEmpty()
-                val docEmail = phoneDoc?.getString("email").orEmpty()
-                val resolvedName = docName.ifBlank { user.displayName?.ifBlank { null } }
-                    ?: user.email?.substringBefore("@")?.split(".", "_", "-")?.joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() } }
-                    ?: "Placement Officer"
-
-                val resolvedCollege = sessionCollege ?: phoneDoc?.getString("collegeId")?.ifBlank { null } ?: "univ_main"
-                val fallback = UserProfile(
-                    uid = user.uid,
-                    name = resolvedName,
-                    email = docEmail.ifBlank { user.email.orEmpty() },
-                    role = effectiveRole,
-                    institution = phoneDoc?.getString("institution")?.ifBlank { null } ?: "University Campus",
-                    collegeId = resolvedCollege
-                )
-                cachedProfile = fallback
-                cachedCollegeId = resolvedCollege
-                fallback
+                cachedCollegeId = profile.collegeId
+                return@withContext profile
             }
-        } catch (_: Exception) {
-            val (sessionRole, sessionCollege) = try { sessionClaims() } catch (_: Exception) { "STUDENT" to "univ_main" }
-            val resolvedName = user.displayName?.ifBlank { null }
-                ?: user.email?.substringBefore("@")?.split(".", "_", "-")?.joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() } }
-                ?: "Placement Officer"
-            val fallback = UserProfile(
+
+            // Check 'PlacementOfficers' collection
+            val phone = user.phoneNumber.orEmpty()
+            val officerDoc = try {
+                val byUid = firestore.collection("PlacementOfficers").document(user.uid).get(Source.DEFAULT).await()
+                if (byUid.exists()) byUid else {
+                    if (phone.isNotBlank()) {
+                        val q = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
+                        q.documents.firstOrNull()
+                    } else null
+                }
+            } catch (_: Exception) { null }
+
+            if (officerDoc != null && officerDoc.exists()) {
+                val profile = UserProfile(
+                    uid = user.uid,
+                    name = officerDoc.getString("name") ?: "Placement Officer",
+                    email = officerDoc.getString("email") ?: user.email.orEmpty(),
+                    phoneNumber = officerDoc.getString("phoneNumber") ?: phone,
+                    role = "PLACEMENT_OFFICER",
+                    collegeId = officerDoc.getString("collegeId") ?: "univ_main"
+                )
+                cachedProfile = profile
+                cachedCollegeId = profile.collegeId
+                return@withContext profile
+            }
+
+            // Check 'students' collection
+            val studentDoc = try {
+                val byUid = firestore.collection("students").document(user.uid).get(Source.DEFAULT).await()
+                if (byUid.exists()) byUid else {
+                    if (phone.isNotBlank()) {
+                        val q = firestore.collection("students").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
+                        q.documents.firstOrNull()
+                    } else null
+                }
+            } catch (_: Exception) { null }
+
+            val resolvedName = studentDoc?.getString("name") ?: user.displayName ?: "Student"
+            val profile = UserProfile(
                 uid = user.uid,
                 name = resolvedName,
+                email = studentDoc?.getString("email") ?: user.email.orEmpty(),
+                phoneNumber = studentDoc?.getString("phoneNumber") ?: phone,
+                registrationNumber = studentDoc?.getString("registrationNumber").orEmpty(),
+                branch = studentDoc?.getString("branch").orEmpty(),
+                cgpa = studentDoc?.getDouble("cgpa") ?: 0.0,
+                activeBacklogs = studentDoc?.getLong("activeBacklogs")?.toInt() ?: 0,
+                graduationYear = studentDoc?.getLong("graduationYear")?.toInt() ?: 2025,
+                role = "STUDENT",
+                collegeId = studentDoc?.getString("collegeId") ?: "univ_main"
+            )
+            cachedProfile = profile
+            cachedCollegeId = profile.collegeId
+            return@withContext profile
+        } catch (_: Exception) {
+            val fallback = UserProfile(
+                uid = user.uid,
+                name = user.displayName ?: "User",
                 email = user.email.orEmpty(),
-                role = sessionRole,
-                institution = "University Campus",
-                collegeId = sessionCollege ?: "univ_main"
+                role = "STUDENT",
+                collegeId = "univ_main"
             )
             cachedProfile = fallback
-            cachedCollegeId = sessionCollege ?: "univ_main"
+            cachedCollegeId = "univ_main"
             fallback
         }
     }
@@ -226,7 +225,7 @@ class PlaceVerifyRepository {
                 "collegeId" to "univ_main",
                 "createdAt" to System.currentTimeMillis()
             )
-            val ref = firestore.collection("users").document(uid)
+            val ref = firestore.collection("students").document(uid)
             firestore.runTransaction { transaction ->
                 if (transaction.get(ref).exists()) {
                     profileAlreadyExists = true
@@ -262,10 +261,35 @@ class PlaceVerifyRepository {
 
     suspend fun loginUser(email: String, pass: String): Result<String> = withContext(Dispatchers.IO) {
         return@withContext try {
-            val authResult = auth.signInWithEmailAndPassword(email, pass).await()
-            val uid = authResult.user?.uid ?: throw IllegalStateException("Unable to establish a session.")
-            cachedProfile = null
-            cachedCollegeId = null
+            val authResult = auth.signInWithEmailAndPassword(email.trim(), pass).await()
+            val user = authResult.user ?: throw IllegalStateException("Unable to establish an administrator session.")
+            val uid = user.uid
+
+            val resolvedName = user.displayName?.ifBlank { null }
+                ?: user.email?.substringBefore("@")?.split(".", "_", "-")?.joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() } }
+                ?: "Administrator"
+
+            val adminProfile = hashMapOf<String, Any?>(
+                "uid" to uid,
+                "id" to uid,
+                "email" to user.email.orEmpty(),
+                "name" to resolvedName,
+                "role" to "SUPER_ADMIN",
+                "collegeId" to "univ_main",
+                "status" to "ACTIVE"
+            )
+            // Store directly in 'admins' collection
+            firestore.collection("admins").document(uid).set(adminProfile, com.google.firebase.firestore.SetOptions.merge()).await()
+
+            cachedProfile = UserProfile(
+                uid = uid,
+                name = resolvedName,
+                email = user.email.orEmpty(),
+                role = "SUPER_ADMIN",
+                collegeId = "univ_main"
+            )
+            cachedCollegeId = "univ_main"
+
             Result.success(uid)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -290,7 +314,8 @@ class PlaceVerifyRepository {
                 "status" to "ACTIVE",
                 "createdAt" to System.currentTimeMillis()
             )
-            firestore.collection("users").document(uid).set(userData).await()
+            // Store directly in 'admins' collection
+            firestore.collection("admins").document(uid).set(userData).await()
             cachedProfile = UserProfile(
                 uid = uid,
                 name = name.trim(),
@@ -323,7 +348,14 @@ class PlaceVerifyRepository {
             require(name.isNotBlank() && phoneNumber.isNotBlank()) { "Name and Phone Number are required." }
             val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
             val colId = collegeId()
-            val docRef = firestore.collection("users").document()
+
+            val collectionName = when (role.uppercase()) {
+                "SUPER_ADMIN", "ADMIN" -> "admins"
+                "PLACEMENT_OFFICER", "OFFICER" -> "PlacementOfficers"
+                else -> "students"
+            }
+
+            val docRef = firestore.collection(collectionName).document()
             val userData = hashMapOf<String, Any>(
                 "uid" to docRef.id,
                 "id" to docRef.id,
@@ -337,6 +369,7 @@ class PlaceVerifyRepository {
                 "cgpa" to cgpa,
                 "activeBacklogs" to backlogs,
                 "collegeId" to colId,
+                "isPlacementRegistered" to (role != "STUDENT"),
                 "status" to "ACTIVE",
                 "createdAt" to System.currentTimeMillis()
             )
@@ -352,17 +385,23 @@ class PlaceVerifyRepository {
     suspend fun resolvePhoneUserRole(uid: String, phoneNumber: String): String = withContext(Dispatchers.IO) {
         val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
 
-        // 1. First check if user is an Officer or Admin in 'users' collection
-        val userQuery = firestore.collection("users").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-        if (!userQuery.isEmpty) {
-            val doc = userQuery.documents.first()
-            val docRole = doc.getString("role") ?: "STUDENT"
-            if (docRole != "STUDENT") {
-                val profile = doc.toObject(UserProfile::class.java)?.copy(uid = doc.id, role = docRole)
-                cachedProfile = profile
-                cachedCollegeId = profile?.collegeId
-                return@withContext docRole
-            }
+        // 1. Check 'PlacementOfficers' collection
+        val officerQuery = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
+        if (!officerQuery.isEmpty) {
+            val doc = officerQuery.documents.first()
+            val effectiveUid = uid.ifBlank { doc.id }
+            firestore.collection("PlacementOfficers").document(doc.id).update("uid", effectiveUid).await()
+            val profile = UserProfile(
+                uid = effectiveUid,
+                name = doc.getString("name") ?: "Placement Officer",
+                email = doc.getString("email").orEmpty(),
+                phoneNumber = formattedPhone,
+                role = "PLACEMENT_OFFICER",
+                collegeId = doc.getString("collegeId") ?: "univ_main"
+            )
+            cachedProfile = profile
+            cachedCollegeId = profile.collegeId
+            return@withContext "PLACEMENT_OFFICER"
         }
 
         // 2. Check strict University Student Database ('students' collection)
@@ -379,24 +418,9 @@ class PlaceVerifyRepository {
             throw IllegalStateException("Student $studentName ($formattedPhone) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin to enable placement access.")
         }
 
-        // 3. Student is activated for placement! Sync to 'users' collection and allow sign-in
+        // 3. Student is activated for placement! Link UID in 'students' collection
         val effectiveUid = uid.ifBlank { studentDoc.id }
-        val studentProfile = hashMapOf<String, Any?>(
-            "uid" to effectiveUid,
-            "id" to effectiveUid,
-            "name" to studentName,
-            "email" to studentDoc.getString("email").orEmpty(),
-            "phoneNumber" to formattedPhone,
-            "registrationNumber" to studentDoc.getString("registrationNumber").orEmpty(),
-            "branch" to studentDoc.getString("branch").orEmpty(),
-            "cgpa" to (studentDoc.getDouble("cgpa") ?: 0.0),
-            "activeBacklogs" to (studentDoc.getLong("activeBacklogs")?.toInt() ?: 0),
-            "graduationYear" to (studentDoc.getLong("graduationYear")?.toInt() ?: 2025),
-            "role" to "STUDENT",
-            "collegeId" to (studentDoc.getString("collegeId") ?: "univ_main"),
-            "status" to "ACTIVE"
-        )
-        firestore.collection("users").document(effectiveUid).set(studentProfile, com.google.firebase.firestore.SetOptions.merge()).await()
+        firestore.collection("students").document(studentDoc.id).update("uid", effectiveUid).await()
 
         val profile = UserProfile(
             uid = effectiveUid,
@@ -416,6 +440,36 @@ class PlaceVerifyRepository {
         return@withContext "STUDENT"
     }
 
+    suspend fun checkPhoneRegistration(phoneNumber: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+
+        try {
+            // 1. Check PlacementOfficers
+            val officerQuery = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
+            if (!officerQuery.isEmpty) {
+                return@withContext Result.success(Unit)
+            }
+
+            // 2. Check students
+            val studentQuery = firestore.collection("students").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
+            if (studentQuery.isEmpty) {
+                return@withContext Result.failure(IllegalStateException("Your mobile number ($formattedPhone) is not registered in the University Student Database. Please contact your Placement Officer or Administrator."))
+            }
+
+            val studentDoc = studentQuery.documents.first()
+            val isPlacementRegistered = studentDoc.getBoolean("isPlacementRegistered") ?: false
+            val studentName = studentDoc.getString("name").orEmpty()
+
+            if (!isPlacementRegistered) {
+                return@withContext Result.failure(IllegalStateException("Student $studentName ($formattedPhone) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin."))
+            }
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // =========================================================================
     // UNIVERSITY STUDENT DATABASE APIs (Strict Two-Tier Management)
     // =========================================================================
@@ -429,6 +483,27 @@ class PlaceVerifyRepository {
             snapshot.documents.mapNotNull { doc ->
                 val student = doc.toObject(com.example.placeverify.data.UniversityStudent::class.java)
                 student?.copy(id = doc.id)
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getPlacementOfficers(): List<UserProfile> = withContext(Dispatchers.IO) {
+        val colId = collegeId()
+        try {
+            val snapshot = firestore.collection("PlacementOfficers")
+                .whereEqualTo("collegeId", colId)
+                .get(Source.DEFAULT).await()
+            snapshot.documents.mapNotNull { doc ->
+                UserProfile(
+                    uid = doc.id,
+                    name = doc.getString("name").orEmpty(),
+                    email = doc.getString("email").orEmpty(),
+                    phoneNumber = doc.getString("phoneNumber").orEmpty(),
+                    role = "PLACEMENT_OFFICER",
+                    collegeId = doc.getString("collegeId") ?: colId
+                )
             }
         } catch (e: Exception) {
             emptyList()
@@ -468,17 +543,6 @@ class PlaceVerifyRepository {
         try {
             val docRef = firestore.collection("students").document(studentId)
             docRef.update("isPlacementRegistered", isRegistered).await()
-
-            // Fetch updated student doc to sync with users collection
-            val studentDoc = docRef.get(Source.DEFAULT).await()
-            val phone = studentDoc.getString("phoneNumber").orEmpty()
-            if (phone.isNotBlank()) {
-                val userQuery = firestore.collection("users").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                if (!userQuery.isEmpty) {
-                    val userDocId = userQuery.documents.first().id
-                    firestore.collection("users").document(userDocId).update("isPlacementRegistered", isRegistered).await()
-                }
-            }
             Result.success(isRegistered)
         } catch (e: Exception) {
             Result.failure(e)
