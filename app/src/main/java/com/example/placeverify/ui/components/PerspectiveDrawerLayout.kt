@@ -50,6 +50,7 @@ fun PerspectiveDrawerLayout(
     onMenuItemClick: (String) -> Unit,
     drawerHeaderTitle: String = "PlaceVerify",
     drawerHeaderSubtitle: String = "Campus Placement Network",
+    userName: String? = null,
     content: @Composable () -> Unit
 ) {
     val progress by animateFloatAsState(
@@ -57,6 +58,26 @@ fun PerspectiveDrawerLayout(
         animationSpec = spring(stiffness = 250f, dampingRatio = 0.85f),
         label = "drawerProgress"
     )
+
+    val repository = remember { com.example.placeverify.data.repository.PlaceVerifyRepository() }
+    var loadedName by remember { mutableStateOf(userName ?: com.example.placeverify.data.repository.PlaceVerifyRepository.cachedProfile?.name) }
+
+    LaunchedEffect(isOpen) {
+        if (isOpen && loadedName.isNullOrBlank()) {
+            val profile = repository.getCurrentUserProfile()
+            if (profile != null && profile.name.isNotBlank()) {
+                loadedName = profile.name
+            }
+        }
+    }
+
+    val displayName = remember(userName, loadedName, drawerHeaderTitle) {
+        when {
+            !userName.isNullOrBlank() -> userName
+            !loadedName.isNullOrBlank() -> loadedName
+            else -> drawerHeaderTitle
+        }
+    }
 
     val drawerWidth = 290.dp
     val scale = 1f - (progress * 0.15f)
@@ -82,7 +103,7 @@ fun PerspectiveDrawerLayout(
                 .width(drawerWidth)
                 .clipToBounds()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 22.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Top
         ) {
@@ -125,7 +146,7 @@ fun PerspectiveDrawerLayout(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = drawerHeaderTitle,
+                text = displayName?.ifBlank { drawerHeaderTitle } ?: drawerHeaderTitle,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = PureWhite
             )
@@ -135,10 +156,15 @@ fun PerspectiveDrawerLayout(
                 color = PureWhite.copy(alpha = 0.7f)
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Drawer Navigation Menu Items (Selected item highlighted in PrimaryAmberYellow)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 menuItems.forEach { item ->
                     val isSelected = selectedItemId == item.id
                     Surface(
@@ -191,37 +217,31 @@ fun PerspectiveDrawerLayout(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Dedicated Profile Item
+            // Dedicated Round Profile Icon Button at Bottom (Enlarged & Moved 15% Upside)
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = PureWhite.copy(alpha = 0.12f),
+                shape = CircleShape,
+                color = PureWhite.copy(alpha = 0.15f),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, PrimaryAmberYellow.copy(alpha = 0.6f)),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .size(60.dp)
                     .clickable {
                         onClose()
                         onProfileClick()
                     }
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.Person,
-                        contentDescription = "My Profile",
+                        contentDescription = "My Account Profile",
                         tint = PrimaryAmberYellow,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Text(
-                        text = "My Account Profile",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = PureWhite
+                        modifier = Modifier.size(32.dp)
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(48.dp))
         }
 
         // Main Foreground Perspective Screen Panel (Soft Light Neutral OffWhiteBg #F5F7F8)

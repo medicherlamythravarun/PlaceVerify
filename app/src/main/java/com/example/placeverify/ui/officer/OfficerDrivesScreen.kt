@@ -262,7 +262,7 @@ fun OfficerDrivesScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkCharcoal, contentColor = PureWhite)
-                ) { Text("Confirm Cancel", fontWeight = FontWeight.Bold) }
+                ) { Text("Confirm Cancel", color = PureWhite, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 OutlinedButton(onClick = { cancelTarget = null }) { Text("Cancel", color = DarkCharcoal) }

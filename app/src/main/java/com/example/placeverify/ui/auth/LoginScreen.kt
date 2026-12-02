@@ -126,7 +126,7 @@ fun LoginScreen(
             errorMessage = "Please enter your mobile phone number."
             return
         }
-        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+        val formattedPhone = PlaceVerifyRepository.normalizePhoneNumber(phoneNumber)
         val activity = context as? Activity
         if (activity == null || auth == null) {
             errorMessage = "Unable to process authentication request on this device."
@@ -203,7 +203,7 @@ fun LoginScreen(
             errorMessage = "Please enter the 6-digit OTP code."
             return
         }
-        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+        val formattedPhone = PlaceVerifyRepository.normalizePhoneNumber(phoneNumber)
         val verId = verificationId
 
         isLoading = true

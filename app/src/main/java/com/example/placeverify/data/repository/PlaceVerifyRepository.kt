@@ -46,6 +46,89 @@ class PlaceVerifyRepository {
 
         @Volatile
         var cachedCollegeId: String? = null
+
+        fun normalizePhoneNumber(phone: String): String {
+            val clean = phone.trim()
+            if (clean.isBlank()) return ""
+            val hasPlus = clean.startsWith("+")
+            val digitsOnly = clean.filter { it.isDigit() }
+            return when {
+                hasPlus -> "+$digitsOnly"
+                digitsOnly.length == 10 -> "+91$digitsOnly"
+                digitsOnly.length == 12 && digitsOnly.startsWith("91") -> "+$digitsOnly"
+                digitsOnly.length == 11 && digitsOnly.startsWith("0") -> "+91${digitsOnly.substring(1)}"
+                else -> "+91$digitsOnly"
+            }
+        }
+    }
+
+    private fun isDocPlacementRegistered(doc: com.google.firebase.firestore.DocumentSnapshot): Boolean {
+        val val1 = doc.get("isPlacementRegistered")
+        if (val1 != null) {
+            when (val1) {
+                is Boolean -> return val1
+                is String -> return val1.equals("true", ignoreCase = true) || val1 == "1" || val1.equals("ACTIVE", ignoreCase = true) || val1.equals("REGISTERED", ignoreCase = true)
+                is Number -> return val1.toInt() == 1
+            }
+        }
+        val status = doc.getString("status").orEmpty()
+        if (status.equals("ACTIVE", ignoreCase = true) || status.equals("REGISTERED", ignoreCase = true) || status.equals("PLACEMENT_ACTIVE", ignoreCase = true)) {
+            return true
+        }
+        return false
+    }
+
+    private suspend fun findUserByPhone(collectionName: String, rawPhone: String): com.google.firebase.firestore.DocumentSnapshot? {
+        val clean = rawPhone.trim()
+        if (clean.isBlank()) return null
+        val normalized = normalizePhoneNumber(clean)
+        val digitsOnly = clean.filter { it.isDigit() }
+        val last10 = digitsOnly.takeLast(10)
+
+        // 1. Exact match on normalized phone (+91XXXXXXXXXX)
+        try {
+            val q1 = firestore.collection(collectionName).whereEqualTo("phoneNumber", normalized).limit(1).get(Source.DEFAULT).await()
+            if (!q1.isEmpty) return q1.documents.first()
+        } catch (_: Exception) {}
+
+        // 2. Exact match on raw user input string
+        try {
+            val q2 = firestore.collection(collectionName).whereEqualTo("phoneNumber", clean).limit(1).get(Source.DEFAULT).await()
+            if (!q2.isEmpty) return q2.documents.first()
+        } catch (_: Exception) {}
+
+        // 3. Match variations of 10-digit phone number
+        if (last10.length == 10) {
+            try {
+                val q3 = firestore.collection(collectionName).whereEqualTo("phoneNumber", last10).limit(1).get(Source.DEFAULT).await()
+                if (!q3.isEmpty) return q3.documents.first()
+            } catch (_: Exception) {}
+
+            try {
+                val q4 = firestore.collection(collectionName).whereEqualTo("phoneNumber", "+91$last10").limit(1).get(Source.DEFAULT).await()
+                if (!q4.isEmpty) return q4.documents.first()
+            } catch (_: Exception) {}
+
+            try {
+                val q5 = firestore.collection(collectionName).whereEqualTo("phoneNumber", "0$last10").limit(1).get(Source.DEFAULT).await()
+                if (!q5.isEmpty) return q5.documents.first()
+            } catch (_: Exception) {}
+        }
+
+        // 4. Fallback scan all documents in collection and match clean digit sequence
+        try {
+            val allDocs = firestore.collection(collectionName).get(Source.DEFAULT).await()
+            for (doc in allDocs.documents) {
+                val docPhone = doc.getString("phoneNumber").orEmpty()
+                if (docPhone.isBlank()) continue
+                val docDigits = docPhone.filter { it.isDigit() }
+                if (docPhone == clean || docPhone == normalized || docDigits == digitsOnly || (last10.isNotBlank() && docDigits.endsWith(last10))) {
+                    return doc
+                }
+            }
+        } catch (_: Exception) {}
+
+        return null
     }
 
     // Auth & Session
@@ -80,10 +163,10 @@ class PlaceVerifyRepository {
         val officerDoc = try {
             val byUid = firestore.collection("PlacementOfficers").document(user.uid).get(Source.DEFAULT).await()
             if (byUid.exists()) byUid else {
-                if (phone.isNotBlank()) {
-                    val q = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                    q.documents.firstOrNull()
-                } else null
+                val byUidQuery = firestore.collection("PlacementOfficers").whereEqualTo("uid", user.uid).limit(1).get(Source.DEFAULT).await()
+                if (!byUidQuery.isEmpty) byUidQuery.documents.first() else {
+                    findUserByPhone("PlacementOfficers", phone)
+                }
             }
         } catch (_: Exception) { null }
 
@@ -95,10 +178,10 @@ class PlaceVerifyRepository {
         val studentDoc = try {
             val byUid = firestore.collection("students").document(user.uid).get(Source.DEFAULT).await()
             if (byUid.exists()) byUid else {
-                if (phone.isNotBlank()) {
-                    val q = firestore.collection("students").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                    q.documents.firstOrNull()
-                } else null
+                val byUidQuery = firestore.collection("students").whereEqualTo("uid", user.uid).limit(1).get(Source.DEFAULT).await()
+                if (!byUidQuery.isEmpty) byUidQuery.documents.first() else {
+                    findUserByPhone("students", phone)
+                }
             }
         } catch (_: Exception) { null }
 
@@ -131,10 +214,10 @@ class PlaceVerifyRepository {
             val officerDoc = try {
                 val byUid = firestore.collection("PlacementOfficers").document(user.uid).get(Source.DEFAULT).await()
                 if (byUid.exists()) byUid else {
-                    if (phone.isNotBlank()) {
-                        val q = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                        q.documents.firstOrNull()
-                    } else null
+                    val byUidQuery = firestore.collection("PlacementOfficers").whereEqualTo("uid", user.uid).limit(1).get(Source.DEFAULT).await()
+                    if (!byUidQuery.isEmpty) byUidQuery.documents.first() else {
+                        findUserByPhone("PlacementOfficers", phone)
+                    }
                 }
             } catch (_: Exception) { null }
 
@@ -156,10 +239,10 @@ class PlaceVerifyRepository {
             val studentDoc = try {
                 val byUid = firestore.collection("students").document(user.uid).get(Source.DEFAULT).await()
                 if (byUid.exists()) byUid else {
-                    if (phone.isNotBlank()) {
-                        val q = firestore.collection("students").whereEqualTo("phoneNumber", phone).limit(1).get(Source.DEFAULT).await()
-                        q.documents.firstOrNull()
-                    } else null
+                    val byUidQuery = firestore.collection("students").whereEqualTo("uid", user.uid).limit(1).get(Source.DEFAULT).await()
+                    if (!byUidQuery.isEmpty) byUidQuery.documents.first() else {
+                        findUserByPhone("students", phone)
+                    }
                 }
             } catch (_: Exception) { null }
 
@@ -346,33 +429,58 @@ class PlaceVerifyRepository {
     ): Result<String> = withContext(Dispatchers.IO) {
         return@withContext try {
             require(name.isNotBlank() && phoneNumber.isNotBlank()) { "Name and Phone Number are required." }
-            val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+            val formattedPhone = normalizePhoneNumber(phoneNumber)
             val colId = collegeId()
 
-            val collectionName = when (role.uppercase()) {
-                "SUPER_ADMIN", "ADMIN" -> "admins"
-                "PLACEMENT_OFFICER", "OFFICER" -> "PlacementOfficers"
-                else -> "students"
+            // 1. Duplicate Mobile Phone Check across students & PlacementOfficers
+            val existingStudent = findUserByPhone("students", formattedPhone)
+            if (existingStudent != null) {
+                val existingName = existingStudent.getString("name").orEmpty().ifBlank { "a student" }
+                return@withContext Result.failure(IllegalStateException("Mobile number $formattedPhone is already registered to student '$existingName'."))
             }
 
+            val existingOfficer = findUserByPhone("PlacementOfficers", formattedPhone)
+            if (existingOfficer != null) {
+                val existingName = existingOfficer.getString("name").orEmpty().ifBlank { "a placement officer" }
+                return@withContext Result.failure(IllegalStateException("Mobile number $formattedPhone is already registered to placement officer '$existingName'."))
+            }
+
+            val isOfficer = role.uppercase() in listOf("PLACEMENT_OFFICER", "OFFICER")
+            val collectionName = if (isOfficer) "PlacementOfficers" else if (role.uppercase() in listOf("SUPER_ADMIN", "ADMIN")) "admins" else "students"
+
             val docRef = firestore.collection(collectionName).document()
-            val userData = hashMapOf<String, Any>(
-                "uid" to docRef.id,
-                "id" to docRef.id,
-                "name" to name.trim(),
-                "phoneNumber" to formattedPhone,
-                "email" to email.trim(),
-                "role" to role,
-                "registrationNumber" to registrationNumber.trim(),
-                "branch" to branch.trim(),
-                "graduationYear" to graduationYear,
-                "cgpa" to cgpa,
-                "activeBacklogs" to backlogs,
-                "collegeId" to colId,
-                "isPlacementRegistered" to (role != "STUDENT"),
-                "status" to "ACTIVE",
-                "createdAt" to System.currentTimeMillis()
-            )
+            val userData = if (isOfficer) {
+                hashMapOf<String, Any?>(
+                    "uid" to docRef.id,
+                    "id" to docRef.id,
+                    "name" to name.trim(),
+                    "phoneNumber" to formattedPhone,
+                    "email" to email.trim(),
+                    "role" to "PLACEMENT_OFFICER",
+                    "department" to branch.ifBlank { "Training & Placement Cell" }.trim(),
+                    "collegeId" to colId,
+                    "status" to "ACTIVE",
+                    "createdAt" to System.currentTimeMillis()
+                )
+            } else {
+                hashMapOf<String, Any?>(
+                    "uid" to docRef.id,
+                    "id" to docRef.id,
+                    "name" to name.trim(),
+                    "phoneNumber" to formattedPhone,
+                    "email" to email.trim(),
+                    "role" to role,
+                    "registrationNumber" to registrationNumber.trim(),
+                    "branch" to branch.trim(),
+                    "graduationYear" to graduationYear,
+                    "cgpa" to cgpa,
+                    "activeBacklogs" to backlogs,
+                    "collegeId" to colId,
+                    "isPlacementRegistered" to (role != "STUDENT"),
+                    "status" to "ACTIVE",
+                    "createdAt" to System.currentTimeMillis()
+                )
+            }
             docRef.set(userData).await()
             Result.success(docRef.id)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -383,21 +491,20 @@ class PlaceVerifyRepository {
     }
 
     suspend fun resolvePhoneUserRole(uid: String, phoneNumber: String): String = withContext(Dispatchers.IO) {
-        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+        val formattedPhone = normalizePhoneNumber(phoneNumber)
 
         // 1. Check 'PlacementOfficers' collection
-        val officerQuery = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-        if (!officerQuery.isEmpty) {
-            val doc = officerQuery.documents.first()
-            val effectiveUid = uid.ifBlank { doc.id }
-            firestore.collection("PlacementOfficers").document(doc.id).update("uid", effectiveUid).await()
+        val officerDoc = findUserByPhone("PlacementOfficers", phoneNumber)
+        if (officerDoc != null) {
+            val effectiveUid = uid.ifBlank { officerDoc.id }
+            firestore.collection("PlacementOfficers").document(officerDoc.id).update("uid", effectiveUid).await()
             val profile = UserProfile(
                 uid = effectiveUid,
-                name = doc.getString("name") ?: "Placement Officer",
-                email = doc.getString("email").orEmpty(),
+                name = officerDoc.getString("name") ?: "Placement Officer",
+                email = officerDoc.getString("email").orEmpty(),
                 phoneNumber = formattedPhone,
                 role = "PLACEMENT_OFFICER",
-                collegeId = doc.getString("collegeId") ?: "univ_main"
+                collegeId = officerDoc.getString("collegeId") ?: "univ_main"
             )
             cachedProfile = profile
             cachedCollegeId = profile.collegeId
@@ -405,22 +512,27 @@ class PlaceVerifyRepository {
         }
 
         // 2. Check strict University Student Database ('students' collection)
-        val studentQuery = firestore.collection("students").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-        if (studentQuery.isEmpty) {
-            throw IllegalStateException("Your mobile number ($formattedPhone) is not registered in the University Student Database. Please contact your Placement Officer or Administrator.")
+        val studentDoc = findUserByPhone("students", phoneNumber)
+        if (studentDoc == null) {
+            throw IllegalStateException("Your mobile number ($phoneNumber) is not registered in the University Student Database. Please contact your Placement Officer or Administrator.")
         }
 
-        val studentDoc = studentQuery.documents.first()
-        val isPlacementRegistered = studentDoc.getBoolean("isPlacementRegistered") ?: false
-        val studentName = studentDoc.getString("name").orEmpty()
+        val isPlacementRegistered = isDocPlacementRegistered(studentDoc)
+        val studentName = studentDoc.getString("name").orEmpty().ifBlank { "Student" }
 
         if (!isPlacementRegistered) {
-            throw IllegalStateException("Student $studentName ($formattedPhone) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin to enable placement access.")
+            throw IllegalStateException("Student $studentName ($phoneNumber) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin to enable placement access.")
         }
 
         // 3. Student is activated for placement! Link UID in 'students' collection
         val effectiveUid = uid.ifBlank { studentDoc.id }
-        firestore.collection("students").document(studentDoc.id).update("uid", effectiveUid).await()
+        firestore.collection("students").document(studentDoc.id).update(
+            mapOf(
+                "uid" to effectiveUid,
+                "isPlacementRegistered" to true,
+                "status" to "ACTIVE"
+            )
+        ).await()
 
         val profile = UserProfile(
             uid = effectiveUid,
@@ -441,24 +553,23 @@ class PlaceVerifyRepository {
     }
 
     suspend fun checkPhoneRegistration(phoneNumber: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val formattedPhone = if (phoneNumber.trim().startsWith("+")) phoneNumber.trim() else "+91${phoneNumber.trim()}"
+        val formattedPhone = normalizePhoneNumber(phoneNumber)
 
         try {
             // 1. Check PlacementOfficers
-            val officerQuery = firestore.collection("PlacementOfficers").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-            if (!officerQuery.isEmpty) {
+            val officerDoc = findUserByPhone("PlacementOfficers", phoneNumber)
+            if (officerDoc != null) {
                 return@withContext Result.success(Unit)
             }
 
             // 2. Check students
-            val studentQuery = firestore.collection("students").whereEqualTo("phoneNumber", formattedPhone).limit(1).get(Source.DEFAULT).await()
-            if (studentQuery.isEmpty) {
+            val studentDoc = findUserByPhone("students", phoneNumber)
+            if (studentDoc == null) {
                 return@withContext Result.failure(IllegalStateException("Your mobile number ($formattedPhone) is not registered in the University Student Database. Please contact your Placement Officer or Administrator."))
             }
 
-            val studentDoc = studentQuery.documents.first()
-            val isPlacementRegistered = studentDoc.getBoolean("isPlacementRegistered") ?: false
-            val studentName = studentDoc.getString("name").orEmpty()
+            val isPlacementRegistered = isDocPlacementRegistered(studentDoc)
+            val studentName = studentDoc.getString("name").orEmpty().ifBlank { "Student" }
 
             if (!isPlacementRegistered) {
                 return@withContext Result.failure(IllegalStateException("Student $studentName ($formattedPhone) is registered in the University Database, but has NOT been activated for Placement Registrations. Contact your Placement Officer or Admin."))
@@ -478,11 +589,17 @@ class PlaceVerifyRepository {
         val colId = collegeId()
         try {
             val snapshot = firestore.collection("students")
-                .whereEqualTo("collegeId", colId)
                 .get(Source.DEFAULT).await()
             snapshot.documents.mapNotNull { doc ->
                 val student = doc.toObject(com.example.placeverify.data.UniversityStudent::class.java)
-                student?.copy(id = doc.id)
+                val studentCollege = student?.collegeId?.ifBlank { null } ?: doc.getString("collegeId") ?: "univ_main"
+                if (colId != "univ_main" && studentCollege != colId) return@mapNotNull null
+                val isReg = isDocPlacementRegistered(doc)
+                student?.copy(
+                    id = doc.id,
+                    collegeId = studentCollege,
+                    isPlacementRegistered = isReg
+                )
             }
         } catch (e: Exception) {
             emptyList()
@@ -493,16 +610,17 @@ class PlaceVerifyRepository {
         val colId = collegeId()
         try {
             val snapshot = firestore.collection("PlacementOfficers")
-                .whereEqualTo("collegeId", colId)
                 .get(Source.DEFAULT).await()
             snapshot.documents.mapNotNull { doc ->
+                val officerCollege = doc.getString("collegeId") ?: colId
+                if (colId != "univ_main" && officerCollege != colId) return@mapNotNull null
                 UserProfile(
                     uid = doc.id,
                     name = doc.getString("name").orEmpty(),
                     email = doc.getString("email").orEmpty(),
                     phoneNumber = doc.getString("phoneNumber").orEmpty(),
                     role = "PLACEMENT_OFFICER",
-                    collegeId = doc.getString("collegeId") ?: colId
+                    collegeId = officerCollege
                 )
             }
         } catch (e: Exception) {
@@ -512,10 +630,23 @@ class PlaceVerifyRepository {
 
     suspend fun addUniversityStudent(student: com.example.placeverify.data.UniversityStudent): Result<String> = withContext(Dispatchers.IO) {
         val colId = collegeId()
-        val formattedPhone = if (student.phoneNumber.trim().startsWith("+")) student.phoneNumber.trim() else "+91${student.phoneNumber.trim()}"
+        val formattedPhone = normalizePhoneNumber(student.phoneNumber)
         val user = auth.currentUser
 
         try {
+            // 1. Duplicate Mobile Phone Check across students & PlacementOfficers
+            val existingStudent = findUserByPhone("students", formattedPhone)
+            if (existingStudent != null) {
+                val existingName = existingStudent.getString("name").orEmpty().ifBlank { "a student" }
+                return@withContext Result.failure(IllegalStateException("Mobile number $formattedPhone is already registered to student '$existingName'."))
+            }
+
+            val existingOfficer = findUserByPhone("PlacementOfficers", formattedPhone)
+            if (existingOfficer != null) {
+                val existingName = existingOfficer.getString("name").orEmpty().ifBlank { "a placement officer" }
+                return@withContext Result.failure(IllegalStateException("Mobile number $formattedPhone is already registered to placement officer '$existingName'."))
+            }
+
             val docRef = firestore.collection("students").document()
             val studentData = hashMapOf<String, Any?>(
                 "id" to docRef.id,
@@ -528,7 +659,8 @@ class PlaceVerifyRepository {
                 "graduationYear" to student.graduationYear,
                 "activeBacklogs" to student.activeBacklogs,
                 "collegeId" to colId,
-                "isPlacementRegistered" to false,
+                "isPlacementRegistered" to student.isPlacementRegistered,
+                "status" to if (student.isPlacementRegistered) "ACTIVE" else "UNREGISTERED",
                 "addedBy" to (user?.uid ?: ""),
                 "addedAt" to java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
             )

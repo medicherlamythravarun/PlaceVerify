@@ -85,6 +85,13 @@ fun AdminMainScreen(
     }
 
     val repository = remember { PlaceVerifyRepository() }
+    var userProfile by remember { mutableStateOf(PlaceVerifyRepository.cachedProfile) }
+    LaunchedEffect(Unit) {
+        if (userProfile == null) {
+            userProfile = repository.getCurrentUserProfile()
+        }
+    }
+
     val model: PortalViewModel = viewModel()
     val verificationRequests by model.requests.collectAsStateWithLifecycle()
     val reports by model.reports.collectAsStateWithLifecycle()
@@ -157,8 +164,9 @@ fun AdminMainScreen(
                 "misinformation" -> selectedTab = AdminTab.Misinformation
             }
         },
-        drawerHeaderTitle = "PlaceVerify Admin",
-        drawerHeaderSubtitle = "Super Admin Portal"
+        drawerHeaderTitle = userProfile?.name?.ifBlank { "PlaceVerify Admin" } ?: "PlaceVerify Admin",
+        drawerHeaderSubtitle = "Super Admin Portal",
+        userName = userProfile?.name
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),

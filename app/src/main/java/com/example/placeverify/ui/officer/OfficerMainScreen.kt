@@ -83,6 +83,13 @@ fun OfficerMainScreen(
     }
 
     val repository = remember { PlaceVerifyRepository() }
+    var userProfile by remember { mutableStateOf(PlaceVerifyRepository.cachedProfile) }
+    LaunchedEffect(Unit) {
+        if (userProfile == null) {
+            userProfile = repository.getCurrentUserProfile()
+        }
+    }
+
     val model: PortalViewModel = viewModel()
     val opportunities by model.opportunities.collectAsStateWithLifecycle()
     val reports by model.reports.collectAsStateWithLifecycle()
@@ -163,8 +170,9 @@ fun OfficerMainScreen(
                 "eligibility" -> selectedTab = OfficerTab.Eligibility
             }
         },
-        drawerHeaderTitle = "PlaceVerify Officer",
-        drawerHeaderSubtitle = "Placement Control Portal"
+        drawerHeaderTitle = userProfile?.name?.ifBlank { "PlaceVerify Officer" } ?: "PlaceVerify Officer",
+        drawerHeaderSubtitle = "Placement Control Portal",
+        userName = userProfile?.name
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),

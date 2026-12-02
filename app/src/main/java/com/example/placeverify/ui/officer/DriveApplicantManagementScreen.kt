@@ -369,12 +369,19 @@ private fun AddDriveApplicantModalBottomSheet(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DarkCharcoal,
                     contentColor = PureWhite
                 )
             ) {
-                Text("Add Student to Drive", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = PureWhite)
+                Text(
+                    text = "Add Student to Drive",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = PureWhite,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

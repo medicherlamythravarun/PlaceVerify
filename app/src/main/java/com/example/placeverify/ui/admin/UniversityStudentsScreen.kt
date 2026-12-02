@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SupervisorAccount
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -136,28 +137,30 @@ fun UniversityStudentsScreen(
     if (showAddBottomSheet) {
         AddUserModalBottomSheet(
             activeCategory = formCategory,
-            onCategoryChange = { formCategory = it },
+            onCategoryChange = { formCategory = it; errorMessage = null },
             name = formName,
-            onNameChange = { formName = it },
+            onNameChange = { formName = it; errorMessage = null },
             registrationNumber = formRegistrationNumber,
-            onRegistrationNumberChange = { formRegistrationNumber = it },
+            onRegistrationNumberChange = { formRegistrationNumber = it; errorMessage = null },
             phoneNumber = formPhoneNumber,
-            onPhoneNumberChange = { formPhoneNumber = it },
+            onPhoneNumberChange = { formPhoneNumber = it; errorMessage = null },
             email = formEmail,
-            onEmailChange = { formEmail = it },
+            onEmailChange = { formEmail = it; errorMessage = null },
             branch = formBranch,
-            onBranchChange = { formBranch = it },
+            onBranchChange = { formBranch = it; errorMessage = null },
             cgpaStr = formCgpaStr,
-            onCgpaStrChange = { formCgpaStr = it },
+            onCgpaStrChange = { formCgpaStr = it; errorMessage = null },
             batchStr = formBatchStr,
-            onBatchStrChange = { formBatchStr = it },
+            onBatchStrChange = { formBatchStr = it; errorMessage = null },
             backlogsStr = formBacklogsStr,
-            onBacklogsStrChange = { formBacklogsStr = it },
+            onBacklogsStrChange = { formBacklogsStr = it; errorMessage = null },
+            errorMessage = errorMessage,
             onClearForm = { clearForm() },
-            onDismiss = { showAddBottomSheet = false },
+            onDismiss = { showAddBottomSheet = false; errorMessage = null },
             onSubmit = {
                 scope.launch {
                     isLoading = true
+                    errorMessage = null
                     val result = if (formCategory == AddUserCategory.STUDENT) {
                         repository.addUniversityStudent(
                             UniversityStudent(
@@ -720,7 +723,7 @@ private fun StudentDetailModalBottomSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
                     onClick = onDelete,
@@ -728,20 +731,28 @@ private fun StudentDetailModalBottomSheet(
                         .weight(1f)
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, ErrorRed),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Delete",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = ErrorRed,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
                 Button(
                     onClick = { onToggleRegistration(!student.isPlacementRegistered) },
                     modifier = Modifier
-                        .weight(2f)
+                        .weight(2.2f)
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (student.isPlacementRegistered) Color(0xFFDC2626) else DarkCharcoal,
                         contentColor = PureWhite
@@ -749,7 +760,10 @@ private fun StudentDetailModalBottomSheet(
                 ) {
                     Text(
                         text = if (student.isPlacementRegistered) "Deactivate Placement" else "Activate Placement Access",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = PureWhite,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -805,6 +819,7 @@ private fun AddUserModalBottomSheet(
     onBatchStrChange: (String) -> Unit,
     backlogsStr: String,
     onBacklogsStrChange: (String) -> Unit,
+    errorMessage: String? = null,
     onClearForm: () -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit
@@ -818,7 +833,7 @@ private fun AddUserModalBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.75f)
+                .fillMaxHeight(0.85f)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 8.dp)
         ) {
@@ -841,7 +856,30 @@ private fun AddUserModalBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (!errorMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorRed.copy(alpha = 0.1f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = "Warning", tint = ErrorRed, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = ErrorRed
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             // Category Segmented Control
             Surface(
@@ -1065,6 +1103,7 @@ private fun AddUserModalBottomSheet(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DarkCharcoal,
                     contentColor = PureWhite
@@ -1073,7 +1112,9 @@ private fun AddUserModalBottomSheet(
                 Text(
                     text = if (activeCategory == AddUserCategory.STUDENT) "Add Student to Roster" else "Add Placement Officer",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = PureWhite
+                    color = PureWhite,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 

@@ -112,6 +112,13 @@ fun StudentMainScreen(
     }
 
     val repository = remember { PlaceVerifyRepository() }
+    var userProfile by remember { mutableStateOf(PlaceVerifyRepository.cachedProfile) }
+    LaunchedEffect(Unit) {
+        if (userProfile == null) {
+            userProfile = repository.getCurrentUserProfile()
+        }
+    }
+
     val model: PortalViewModel = viewModel()
     val opportunities by model.opportunities.collectAsStateWithLifecycle()
     val applications by model.applications.collectAsStateWithLifecycle()
@@ -212,8 +219,9 @@ fun StudentMainScreen(
                 "notifications" -> selectedTab = StudentTab.Notifications
             }
         },
-        drawerHeaderTitle = "PlaceVerify Student",
-        drawerHeaderSubtitle = "Campus Placement Network"
+        drawerHeaderTitle = userProfile?.name?.ifBlank { "PlaceVerify Student" } ?: "PlaceVerify Student",
+        drawerHeaderSubtitle = "Campus Placement Network",
+        userName = userProfile?.name
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
